@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Nexus</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: { colors: { primary: { 50:'#eef2ff',100:'#e0e7ff',200:'#c7d2fe',400:'#818cf8',500:'#6366f1',600:'#4f46e5' } } } }
+  }
+</script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+  .story-ring { background: linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888); padding:2px; border-radius:50%; }
+  .hide-scroll::-webkit-scrollbar { display:none; }
+  .fade { animation: fadeIn .2s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+  .heart-anim { animation: heartPop .3s cubic-bezier(.68,-.55,.27,1.55); }
+  @keyframes heartPop { 0%{transform:scale(1)} 50%{transform:scale(1.4)} 100%{transform:scale(1)} }
+</style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+
+<!-- App Shell -->
+<div id="app" class="flex min-h-screen">
+
+  <!-- Sidebar -->
+  <aside class="hidden md:flex flex-col fixed left-0 top-0 h-full w-60 bg-white border-r border-gray-100 z-20 py-6 px-4">
+    <div class="flex items-center gap-2 px-2 mb-8">
+      <svg class="w-7 h-7 text-primary-500" fill="#6366f1" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+      <span class="text-2xl font-black text-primary-500">Nexus</span>
+    </div>
+    <nav class="flex-1 space-y-1" id="sidebar-nav"></nav>
+    <div class="pt-4 border-t border-gray-100">
+      <div class="flex items-center gap-3 px-2 py-2 rounded-2xl hover:bg-gray-50 cursor-pointer" onclick="showPage('profile')">
+        <img src="https://i.pravatar.cc/150?img=3" class="w-9 h-9 rounded-full object-cover" />
+        <div><p class="text-sm font-semibold">Alex Morgan</p><p class="text-xs text-gray-500">@alexmorgan</p></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="flex-1 md:ml-60 pb-20 md:pb-0">
+    <!-- Mobile top bar -->
+    <header class="md:hidden sticky top-0 z-10 bg-white/90 backdrop-blur border-b border-gray-100 px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-1.5">
+        <svg class="w-6 h-6 text-primary-500" fill="#6366f1" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        <span class="text-xl font-black text-primary-500">Nexus</span>
+      </div>
+      <img src="https://i.pravatar.cc/150?img=3" class="w-8 h-8 rounded-full cursor-pointer" onclick="showPage('profile')" />
+    </header>
+
+    <div class="max-w-xl mx-auto px-4 pt-4" id="content"></div>
+  </main>
+
+  <!-- Mobile bottom nav -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-20">
+    <div class="flex items-center justify-around px-2 py-2" id="mobile-nav"></nav></div>
+  </nav>
+</div>
+
+<script>
+// ─── Mock Data ───────────────────────────────────────────────────────────────
+const ME = { name:'Alex Morgan', username:'alexmorgan', avatar:'https://i.pravatar.cc/150?img=3', bio:'Living life one post at a time ✨', followers:1240, following:382 };
+
+const STORIES = [
+  { id:1, user:'You', avatar:'https://i.pravatar.cc/150?img=3', seen:false, img:'https://picsum.photos/seed/s1/400/700' },
+  { id:2, user:'Jamie', avatar:'https://i.pravatar.cc/150?img=5', seen:false, img:'https://picsum.photos/seed/s2/400/700' },
+  { id:3, user:'Riley', avatar:'https://i.pravatar.cc/150?img=9', seen:false, img:'https://picsum.photos/seed/s3/400/700' },
+  { id:4, user:'Sam', avatar:'https://i.pravatar.cc/150?img=12', seen:true, img:'https://picsum.photos/seed/s4/400/700' },
+  { id:5, user:'Jordan', avatar:'https://i.pravatar.cc/150?img=15', seen:true, img:'https://picsum.photos/seed/s5/400/700' },
+  { id:6, user:'Casey', avatar:'https://i.pravatar.cc/150?img=20', seen:true, img:'https://picsum.photos/seed/s6/400/700' },
+];
+
+const POSTS = [
+  { id:1, user:'Jamie Lee', username:'jamielee', avatar:'https://i.pravatar.cc/150?img=5', time:'2m ago', caption:'Golden hour hits different when you\'re in the mountains 🏔️ #travel #nature', img:'https://picsum.photos/seed/p1/600/400', likes:247, comments:18, liked:false },
+  { id:2, user:'Riley Chen', username:'rileychen', avatar:'https://i.pravatar.cc/150?img=9', time:'15m ago', caption:'Just launched my new project! So excited to share this with you all 🚀 #startup #tech', img:'https://picsum.photos/seed/p2/600/400', likes:512, comments:43, liked:true },
+  { id:3, user:'Sam Park', username:'sampark', avatar:'https://i.pravatar.cc/150?img=12', time:'1h ago', caption:'Sunday brunch with the crew ☕️ #foodie #brunch', img:'https://picsum.photos/seed/p3/600/400', likes:89, comments:7, liked:false },
+  { id:4, user:'Jordan Wu', username:'jordanwu', avatar:'https://i.pravatar.cc/150?img=15', time:'3h ago', caption:'NYC never sleeps and neither do I apparently 😅 #nyc #citylife #photography', img:'https://picsum.photos/seed/p4/600/500', likes:1024, comments:92, liked:false },
+  { id:5, user:'Casey Kim', username:'caseykim', avatar:'https://i.pravatar.cc/150?img=20', time:'5h ago', caption:'Reading in the park on a Sunday. This is what happiness looks like 📚 #books #weekend', img:'https://picsum.photos/seed/p5/600/400', likes:334, comments:29, liked:false },
+];
+
+const MESSAGES = [
+  { id:1, user:'Jamie Lee', avatar:'https://i.pravatar.cc/150?img=5', last:'Are you coming to the party tonight?', time:'2m', unread:2 },
+  { id:2, user:'Riley Chen', avatar:'https://i.pravatar.cc/150?img=9', last:'Check out this new restaurant!', time:'1h', unread:0 },
+  { id:3, user:'Sam Park', avatar:'https://i.pravatar.cc/150?img=12', last:'Thanks for the help 🙏', time:'3h', unread:0 },
+  { id:4, user:'Jordan Wu', avatar:'https://i.pravatar.cc/150?img=15', last:'Did you see the game last night?', time:'1d', unread:1 },
+  { id:5, user:'Casey Kim', avatar:'https://i.pravatar.cc/150?img=20', last:'Miss you! When are you back in town?', time:'2d', unread:0 },
+];
+
+const CHAT = [
+  { from:'them', text:'Hey! Are you coming to the party tonight?', time:'2:01 PM' },
+  { from:'me', text:'For sure! What time does it start?', time:'2:03 PM' },
+  { from:'them', text:'Around 8pm. Bring whoever you want 🎉', time:'2:04 PM' },
+  { from:'me', text:'Perfect, see you then!', time:'2:05 PM' },
+];
+
+const REELS = [
+  { id:1, user:'@dancequeen', avatar:'https://i.pravatar.cc/150?img=25', caption:'When the beat drops 🔥 #dance #viral', likes:'12.4K', img:'https://picsum.photos/seed/r1/400/700' },
+  { id:2, user:'@chefmike', avatar:'https://i.pravatar.cc/150?img=30', caption:'5 min pasta recipe that will change your life 🍝', likes:'8.1K', img:'https://picsum.photos/seed/r2/400/700' },
+  { id:3, user:'@fitnessguru', avatar:'https://i.pravatar.cc/150?img=35', caption:'Morning workout motivation 💪 #gym #fitness', likes:'21K', img:'https://picsum.photos/seed/r3/400/700' },
+];
+
+const MATCHES = [
+  { id:1, name:'Taylor Swift', age:24, avatar:'https://i.pravatar.cc/150?img=47', bio:'Coffee lover, bookworm, hiking enthusiast', score:94, interests:['Music','Travel','Books'] },
+  { id:2, name:'Jordan Blake', age:26, avatar:'https://i.pravatar.cc/150?img=33', bio:'Creative director, dog dad, amateur chef', score:87, interests:['Art','Food','Dogs'] },
+  { id:3, name:'Morgan Lee', age:23, avatar:'https://i.pravatar.cc/150?img=44', bio:'Software engineer by day, DJ by night 🎧', score:81, interests:['Tech','Music','Gaming'] },
+];
+
+const EVENTS = [
+  { id:1, title:'Rooftop Summer Party', date:'Tonight · 8:00 PM', venue:'The Sky Lounge', category:'party', going:47, img:'https://picsum.photos/seed/ev1/400/200' },
+  { id:2, title:'Tech Networking Mixer', date:'Tomorrow · 6:30 PM', venue:'WeWork Downtown', category:'networking', going:123, img:'https://picsum.photos/seed/ev2/400/200' },
+  { id:3, title:'Jazz in the Park', date:'Sat, Mar 18 · 4:00 PM', venue:'Central Park', category:'music', going:89, img:'https://picsum.photos/seed/ev3/400/200' },
+  { id:4, title:'Street Food Festival', date:'Sun, Mar 19 · 12:00 PM', venue:'Brooklyn Waterfront', category:'food', going:312, img:'https://picsum.photos/seed/ev4/400/200' },
+];
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let currentPage = 'home';
+let likedPosts = new Set([2]);
+let currentStory = null;
+let currentMatch = 0;
+let activeChat = null;
+let rsvpd = new Set();
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+const PAGES = [
+  { id:'home', label:'Home', icon:'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
+  { id:'reels', label:'Reels', icon:'M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z' },
+  { id:'messages', label:'Messages', icon:'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z' },
+  { id:'events', label:'Events', icon:'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
+  { id:'match', label:'Match', icon:'M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z' },
+  { id:'search', label:'Explore', icon:'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z' },
+  { id:'map', label:'Map', icon:'M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7' },
+  { id:'settings', label:'Settings', icon:'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z' },
+];
+
+function icon(path, size='w-5 h-5') {
+  return `<svg class="${size}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${path}"/></svg>`;
+}
+
+function buildNav() {
+  const sidebar = document.getElementById('sidebar-nav');
+  const mobile = document.getElementById('mobile-nav');
+  const mobilePages = PAGES.filter(p => ['home','reels','messages','match','search'].includes(p.id));
+
+  sidebar.innerHTML = PAGES.map(p => `
+    <a onclick="showPage('${p.id}')" id="nav-${p.id}" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold cursor-pointer transition-all ${currentPage===p.id?'bg-primary-50 text-primary-600':'text-gray-600 hover:bg-gray-50'}">
+      ${icon(p.icon)} ${p.label}
+    </a>`).join('');
+
+  mobile.innerHTML = mobilePages.map(p => `
+    <a onclick="showPage('${p.id}')" class="flex flex-col items-center p-2 cursor-pointer transition-all ${currentPage===p.id?'text-primary-500':'text-gray-400'}">
+      ${icon(p.icon, 'w-6 h-6')}
+    </a>`).join('');
+}
+
+function showPage(page) {
+  currentPage = page;
+  buildNav();
+  const c = document.getElementById('content');
+  c.innerHTML = '';
+  const el = document.createElement('div');
+  el.className = 'fade';
+  el.innerHTML = PAGES_RENDER[page]?.() || '<p class="text-gray-400 text-center py-20">Coming soon</p>';
+  c.appendChild(el);
+  bindEvents(page);
+}
+
+// ─── Pages ────────────────────────────────────────────────────────────────────
+const PAGES_RENDER = {
+
+// HOME
+home: () => `
+  <!-- Stories -->
+  <div class="flex gap-3 overflow-x-auto pb-3 hide-scroll mb-4">
+    ${STORIES.map((s,i) => `
+      <div class="flex-shrink-0 flex flex-col items-center gap-1 cursor-pointer" onclick="openStory(${i})">
+        <div class="${s.seen?'p-0.5 rounded-full bg-gray-300':'story-ring'}">
+          <div class="w-14 h-14 rounded-full border-2 border-white overflow-hidden bg-gray-200">
+            <img src="${s.avatar}" class="w-full h-full object-cover" />
+          </div>
+        </div>
+        <span class="text-xs text-gray-500 truncate w-14 text-center">${s.id===1?'Your story':s.user}</span>
+      </div>`).join('')}
+  </div>
+
+  <!-- Create post -->
+  <div class="bg-white rounded-2xl border border-gray-100 p-4 mb-4 flex items-center gap-3">
+    <img src="${ME.avatar}" class="w-10 h-10 rounded-full" />
+    <div class="flex-1 bg-gray-100 rounded-full px-4 py-2.5 text-sm text-gray-400 cursor-pointer" onclick="alert('Post creation coming soon!')">What\'s on your mind?</div>
+    <button class="w-9 h-9 bg-primary-500 rounded-full flex items-center justify-center text-white text-lg" onclick="alert('Post creation coming soon!')">+</button>
+  </div>
+
+  <!-- Posts -->
+  ${POSTS.map(p => `
+    <div class="bg-white rounded-2xl border border-gray-100 mb-4 overflow-hidden">
+      <div class="flex items-center gap-3 p-4">
+        <img src="${p.avatar}" class="w-10 h-10 rounded-full cursor-pointer" onclick="showPage('profile')" />
+        <div class="flex-1">
+          <p class="font-semibold text-sm">${p.user}</p>
+          <p class="text-xs text-gray-400">@${p.username} · ${p.time}</p>
+        </div>
+        <button class="text-gray-400 hover:text-gray-600">···</button>
+      </div>
+      ${p.caption ? `<p class="px-4 pb-3 text-sm leading-relaxed">${p.caption}</p>` : ''}
+      <img src="${p.img}" class="w-full max-h-80 object-cover" loading="lazy" />
+      <div class="p-4">
+        <div class="flex items-center gap-4 mb-3">
+          <button id="like-btn-${p.id}" onclick="toggleLike(${p.id})" class="flex items-center gap-1.5 text-sm font-medium ${likedPosts.has(p.id)?'text-red-500':'text-gray-500 hover:text-red-500'} transition-colors">
+            <svg id="like-icon-${p.id}" class="w-5 h-5" fill="${likedPosts.has(p.id)?'currentColor':'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+            <span id="like-count-${p.id}">${likedPosts.has(p.id)?p.likes+1:p.likes}</span>
+          </button>
+          <button class="flex items-center gap-1.5 text-sm text-gray-500 hover:text-primary-500">
+            ${icon('M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z')} ${p.comments}
+          </button>
+          <button class="flex items-center gap-1.5 text-sm text-gray-500 hover:text-primary-500 ml-auto">
+            ${icon('M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z')}
+          </button>
+        </div>
+      </div>
+    </div>`).join('')}
+`,
+
+// REELS
+reels: () => `
+  <div class="space-y-4">
+    <h1 class="text-2xl font-black mb-4">Reels</h1>
+    ${REELS.map((r,i) => `
+      <div class="relative rounded-3xl overflow-hidden bg-gray-900 cursor-pointer" style="height:520px" onclick="this.querySelector('.play-overlay').classList.toggle('hidden')">
+        <img src="${r.img}" class="w-full h-full object-cover opacity-80" loading="lazy" />
+        <div class="play-overlay hidden absolute inset-0 flex items-center justify-center bg-black/20">
+          <div class="w-16 h-16 rounded-full bg-white/30 flex items-center justify-center">
+            <svg class="w-8 h-8 text-white ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          </div>
+        </div>
+        <div class="absolute bottom-0 left-0 right-0 p-5" style="background:linear-gradient(transparent,rgba(0,0,0,.8))">
+          <div class="flex items-end justify-between">
+            <div>
+              <div class="flex items-center gap-2 mb-2">
+                <img src="${r.avatar}" class="w-8 h-8 rounded-full border-2 border-white" />
+                <span class="text-white font-semibold text-sm">${r.user}</span>
+                <button class="text-xs border border-white text-white px-2 py-0.5 rounded-full">Follow</button>
+              </div>
+              <p class="text-white text-sm">${r.caption}</p>
+            </div>
+            <div class="flex flex-col gap-4 items-center text-white ml-4">
+              <button class="flex flex-col items-center gap-1" onclick="event.stopPropagation();this.querySelector('svg').style.fill='red';this.querySelector('span').textContent=parseInt(this.querySelector('span').textContent.replace('K',''))*1000+1+'';alert('Liked!')">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+                <span class="text-xs">${r.likes}</span>
+              </button>
+              <button class="flex flex-col items-center gap-1">
+                ${icon('M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z','w-7 h-7')}
+                <span class="text-xs">${Math.floor(Math.random()*500)+50}</span>
+              </button>
+              <button class="flex flex-col items-center gap-1">
+                ${icon('M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z','w-7 h-7')}
+                <span class="text-xs">Share</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>`).join('')}
+  </div>
+`,
+
+// MESSAGES
+messages: () => `
+  <div>
+    <div class="flex items-center justify-between mb-4">
+      <h1 class="text-2xl font-black">Messages</h1>
+      <button class="w-9 h-9 bg-primary-50 text-primary-500 rounded-full flex items-center justify-center" onclick="alert('New message')">
+        ${icon('M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z')}
+      </button>
+    </div>
+    <div class="bg-gray-100 rounded-2xl px-4 py-2.5 flex items-center gap-2 mb-4 text-gray-400">
+      ${icon('M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z','w-4 h-4')}
+      <input class="bg-transparent text-sm w-full focus:outline-none" placeholder="Search messages..." />
+    </div>
+    <div class="space-y-1" id="chat-list">
+      ${MESSAGES.map(m => `
+        <div class="flex items-center gap-3 p-3 rounded-2xl hover:bg-gray-50 cursor-pointer" onclick="openChat(${m.id})">
+          <div class="relative flex-shrink-0">
+            <img src="${m.avatar}" class="w-12 h-12 rounded-full" />
+            <div class="absolute bottom-0 right-0 w-3.5 h-3.5 bg-green-400 border-2 border-white rounded-full"></div>
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="font-semibold text-sm">${m.user}</p>
+            <p class="text-xs text-gray-400 truncate">${m.last}</p>
+          </div>
+          <div class="flex flex-col items-end gap-1 flex-shrink-0">
+            <span class="text-xs text-gray-400">${m.time}</span>
+            ${m.unread ? `<span class="w-5 h-5 bg-primary-500 text-white text-xs rounded-full flex items-center justify-center font-bold">${m.unread}</span>` : ''}
+          </div>
+        </div>`).join('')}
+    </div>
+  </div>
+`,
+
+// EVENTS
+events: () => `
+  <div>
+    <div class="flex items-center justify-between mb-4">
+      <h1 class="text-2xl font-black">Events</h1>
+      <button class="btn bg-primary-500 text-white px-4 py-2 rounded-full text-sm font-semibold" onclick="alert('Create event coming soon!')">+ Create</button>
+    </div>
+    <div class="flex gap-2 overflow-x-auto hide-scroll pb-2 mb-4">
+      ${['All','Party','Music','Food','Networking','Sports'].map((c,i) => `
+        <button onclick="this.parentElement.querySelectorAll('button').forEach(b=>b.className='px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap border border-gray-200 text-gray-600');this.className='px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap bg-primary-500 text-white border-primary-500'" class="px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap ${i===0?'bg-primary-500 text-white border-primary-500':'border border-gray-200 text-gray-600'}">${c}</button>`).join('')}
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      ${EVENTS.map(e => `
+        <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+          <div class="relative h-36 overflow-hidden">
+            <img src="${e.img}" class="w-full h-full object-cover" loading="lazy" />
+            <div class="absolute top-3 left-3 bg-white rounded-xl overflow-hidden shadow-md text-center w-11">
+              <div class="bg-primary-500 text-white text-[10px] font-bold py-0.5">MAR</div>
+              <div class="font-black text-lg leading-tight text-gray-900">${15+e.id}</div>
+            </div>
+            <div class="absolute top-3 right-3 px-2 py-0.5 rounded-full text-xs font-semibold capitalize bg-white/90">${e.category}</div>
+          </div>
+          <div class="p-4">
+            <h3 class="font-bold text-sm mb-1">${e.title}</h3>
+            <p class="text-xs text-gray-400 mb-1">🕐 ${e.date}</p>
+            <p class="text-xs text-gray-400 mb-3">📍 ${e.venue}</p>
+            <div class="flex items-center justify-between">
+              <span class="text-xs text-gray-500">${e.going} going</span>
+              <button id="rsvp-${e.id}" onclick="toggleRSVP(${e.id})" class="${rsvpd.has(e.id)?'bg-primary-500 text-white':'bg-primary-50 text-primary-600'} px-4 py-1.5 rounded-full text-xs font-semibold transition-all">
+                ${rsvpd.has(e.id)?'✓ Going':'Going'}
+              </button>
+            </div>
+          </div>
+        </div>`).join('')}
+    </div>
+  </div>
+`,
+
+// MATCH
+match: () => `
+  <div class="max-w-sm mx-auto">
+    <h1 class="text-2xl font-black mb-2">Match</h1>
+    <div class="flex gap-2 mb-4">
+      ${['❤️ Dating','👥 Friends','💼 Network'].map((t,i) => `
+        <button onclick="this.parentElement.querySelectorAll('button').forEach(b=>b.className='flex-1 py-2 rounded-xl text-sm font-semibold border border-gray-200 text-gray-600');this.className='flex-1 py-2 rounded-xl text-sm font-semibold bg-primary-500 text-white'" class="flex-1 py-2 rounded-xl text-sm font-semibold ${i===0?'bg-primary-500 text-white':'border border-gray-200 text-gray-600'}">${t}</button>`).join('')}
+    </div>
+    <div class="relative" style="height:520px" id="swipe-area">
+      ${MATCHES.map((m,i) => `
+        <div id="match-card-${i}" class="absolute inset-0 bg-white rounded-3xl overflow-hidden shadow-2xl" style="z-index:${MATCHES.length-i};transform:${i===0?'none':i===1?'scale(0.97) translateY(8px)':'scale(0.94) translateY(16px)'};transition:transform .3s">
+          <img src="${m.avatar}" class="w-full h-full object-cover" loading="lazy" />
+          <div class="absolute bottom-0 left-0 right-0 p-6" style="background:linear-gradient(transparent,rgba(0,0,0,.8))">
+            <div class="flex items-end justify-between">
+              <div>
+                <h3 class="text-2xl font-bold text-white">${m.name}, ${m.age}</h3>
+                <p class="text-sm text-white/70">${m.bio}</p>
+              </div>
+              <div class="text-right">
+                <div class="text-xl font-bold text-yellow-400">${m.score}%</div>
+                <div class="text-xs text-white/60">match</div>
+              </div>
+            </div>
+            <div class="flex gap-2 mt-3">
+              ${m.interests.map(t=>`<span class="bg-white/20 text-white text-xs px-2.5 py-1 rounded-full">${t}</span>`).join('')}
+            </div>
+          </div>
+        </div>`).join('')}
+    </div>
+    <div class="flex justify-center gap-6 mt-16">
+      <button onclick="swipe('pass')" class="w-14 h-14 rounded-full bg-white shadow-lg border border-gray-200 flex items-center justify-center text-red-400 hover:bg-red-50 transition-colors">
+        ${icon('M6 18L18 6M6 6l12 12','w-6 h-6')}
+      </button>
+      <button onclick="swipe('like')" class="w-16 h-16 rounded-full bg-gradient-to-r from-primary-500 to-pink-500 shadow-lg flex items-center justify-center text-white">
+        <svg class="w-7 h-7" fill="white" viewBox="0 0 24 24"><path d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+      </button>
+    </div>
+  </div>
+`,
+
+// SEARCH
+search: () => `
+  <div>
+    <h1 class="text-2xl font-black mb-4">Explore</h1>
+    <div class="bg-gray-100 rounded-2xl px-4 py-3 flex items-center gap-2 mb-5 text-gray-400">
+      ${icon('M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z','w-5 h-5')}
+      <input id="search-input" class="bg-transparent text-sm w-full focus:outline-none text-gray-900" placeholder="Search people, posts, events..." oninput="doSearch(this.value)" />
+    </div>
+    <div id="search-results">
+      <p class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Trending</p>
+      <div class="flex flex-wrap gap-2 mb-5">
+        ${['#travel','#food','#tech','#photography','#fitness','#music','#art','#nyc'].map(t=>`<span class="bg-primary-50 text-primary-600 px-3 py-1.5 rounded-full text-sm font-medium cursor-pointer hover:bg-primary-100">${t}</span>`).join('')}
+      </div>
+      <p class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Suggested People</p>
+      <div class="space-y-2">
+        ${MESSAGES.map(m=>`
+          <div class="flex items-center gap-3 p-3 rounded-2xl hover:bg-gray-50 cursor-pointer">
+            <img src="${m.avatar}" class="w-10 h-10 rounded-full" />
+            <div class="flex-1"><p class="font-semibold text-sm">${m.user}</p><p class="text-xs text-gray-400">${Math.floor(Math.random()*5000)+100} followers</p></div>
+            <button class="border border-primary-500 text-primary-500 px-4 py-1.5 rounded-full text-xs font-semibold hover:bg-primary-50">Follow</button>
+          </div>`).join('')}
+      </div>
+    </div>
+  </div>
+`,
+
+// MAP
+map: () => `
+  <div>
+    <h1 class="text-2xl font-black mb-4">Map</h1>
+    <div class="flex bg-white rounded-2xl p-1 mb-4 border border-gray-100 gap-1">
+      ${['Friends','Tonight'].map((t,i)=>`<button onclick="this.parentElement.querySelectorAll('button').forEach(b=>b.className='flex-1 py-2 rounded-xl text-sm font-semibold text-gray-500');this.className='flex-1 py-2 rounded-xl text-sm font-semibold bg-primary-500 text-white shadow'" class="flex-1 py-2 rounded-xl text-sm font-semibold ${i===0?'bg-primary-500 text-white shadow':'text-gray-500'}">${t}</button>`).join('')}
+    </div>
+    <div class="rounded-2xl overflow-hidden border border-gray-200 mb-4" style="height:300px;background:linear-gradient(135deg,#e0f2fe,#f0fdf4);position:relative;display:flex;align-items:center;justify-content:center">
+      <div style="position:absolute;inset:0;background-image:url('https://api.mapbox.com/styles/v1/mapbox/streets-v11/static/-74.006,40.7128,12,0/600x300?access_token=placeholder');background-size:cover;background-position:center;opacity:0.4"></div>
+      <div style="position:relative;text-align:center;">
+        <p class="text-4xl mb-2">🗺️</p>
+        <p class="font-semibold text-gray-600">Interactive map</p>
+        <p class="text-sm text-gray-400">Friend locations & events</p>
+      </div>
+      ${MESSAGES.slice(0,3).map((m,i)=>`<div style="position:absolute;top:${30+i*25}%;left:${20+i*25}%;transform:translate(-50%,-50%)"><img src="${m.avatar}" class="w-10 h-10 rounded-full border-3 border-white shadow-lg" style="border:3px solid white" /><div style="background:#ef4444;color:white;font-size:10px;padding:2px 6px;border-radius:10px;margin-top:2px;text-align:center">${m.user.split(' ')[0]}</div></div>`).join('')}
+    </div>
+    <div class="space-y-2">
+      ${EVENTS.slice(0,2).map(e=>`
+        <div class="bg-white rounded-2xl border border-gray-100 p-3 flex items-center gap-3">
+          <img src="${e.img}" class="w-12 h-12 rounded-xl object-cover flex-shrink-0" />
+          <div class="flex-1 min-w-0">
+            <p class="font-semibold text-sm truncate">${e.title}</p>
+            <p class="text-xs text-gray-400">${e.date} · ${e.venue}</p>
+          </div>
+          <div class="text-right flex-shrink-0">
+            <p class="text-sm font-bold text-primary-500">${e.going}</p>
+            <p class="text-xs text-gray-400">going</p>
+          </div>
+        </div>`).join('')}
+    </div>
+  </div>
+`,
+
+// PROFILE
+profile: () => `
+  <div>
+    <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden mb-4">
+      <div class="h-32 bg-gradient-to-r from-primary-400 to-purple-500"></div>
+      <div class="px-4 pb-4">
+        <div class="flex items-end justify-between -mt-10 mb-3">
+          <img src="${ME.avatar}" class="w-20 h-20 rounded-full border-4 border-white" />
+          <button class="border border-gray-300 px-4 py-2 rounded-full text-sm font-semibold hover:bg-gray-50" onclick="alert('Edit profile coming soon!')">Edit Profile</button>
+        </div>
+        <h2 class="text-xl font-black">${ME.name}</h2>
+        <p class="text-gray-400 text-sm">@${ME.username}</p>
+        <p class="text-sm mt-2">${ME.bio}</p>
+        <div class="flex gap-6 mt-3">
+          <div><span class="font-black">${ME.followers.toLocaleString()}</span> <span class="text-gray-400 text-sm">followers</span></div>
+          <div><span class="font-black">${ME.following}</span> <span class="text-gray-400 text-sm">following</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="grid grid-cols-3 gap-1">
+      ${[1,2,3,4,5,6].map(i=>`<div class="aspect-square bg-gray-200 overflow-hidden rounded-sm cursor-pointer hover:opacity-80 transition-opacity"><img src="https://picsum.photos/seed/prof${i}/200/200" class="w-full h-full object-cover" loading="lazy" /></div>`).join('')}
+    </div>
+  </div>
+`,
+
+// SETTINGS
+settings: () => `
+  <div>
+    <h1 class="text-2xl font-black mb-6">Settings</h1>
+    ${[
+      ['Appearance', [['🌙 Dark Mode','Toggle dark mode',()=>'toggleDark()'],['🔔 Notifications','Manage alerts',()=>'alert(\'Notifications\')'],['🔒 Privacy','Control your data',()=>'alert(\'Privacy settings\')']]],
+      ['Account', [['🔑 Change Password','Update your password',()=>'alert(\'Change password\')'],['📥 Download Data','Export your data',()=>'alert(\'Download data\')'],['🚪 Sign Out','Log out of Nexus',()=>'alert(\'Signed out!\')']]]
+    ].map(([section, rows]) => `
+      <div class="bg-white rounded-2xl border border-gray-100 p-4 mb-4">
+        <p class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">${section}</p>
+        ${rows.map(([label, sub, fn]) => `
+          <button class="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 text-left" onclick="${fn()}">
+            <div class="flex-1">
+              <p class="text-sm font-medium">${label}</p>
+              <p class="text-xs text-gray-400">${sub}</p>
+            </div>
+            ${icon('M9 5l7 7-7 7','w-4 h-4 text-gray-300')}
+          </button>`).join('')}
+      </div>`).join('')}
+    <p class="text-center text-xs text-gray-400 mt-6 mb-8">Nexus v1.0.0 · All-in-One Social Platform</p>
+  </div>
+`,
+
+};
+
+// ─── Event Handlers ───────────────────────────────────────────────────────────
+function bindEvents(page) {}
+
+function toggleLike(id) {
+  const post = POSTS.find(p=>p.id===id);
+  const btn = document.getElementById(`like-btn-${id}`);
+  const ico = document.getElementById(`like-icon-${id}`);
+  const cnt = document.getElementById(`like-count-${id}`);
+  if (!btn || !post) return;
+  if (likedPosts.has(id)) {
+    likedPosts.delete(id);
+    btn.className = btn.className.replace('text-red-500','text-gray-500 hover:text-red-500');
+    ico.setAttribute('fill','none');
+    cnt.textContent = post.likes;
+  } else {
+    likedPosts.add(id);
+    btn.className = btn.className.replace('text-gray-500 hover:text-red-500','text-red-500');
+    ico.setAttribute('fill','currentColor');
+    ico.classList.add('heart-anim');
+    setTimeout(()=>ico.classList.remove('heart-anim'),300);
+    cnt.textContent = post.likes + 1;
+  }
+}
+
+function toggleRSVP(id) {
+  if (rsvpd.has(id)) { rsvpd.delete(id); } else { rsvpd.add(id); }
+  const btn = document.getElementById(`rsvp-${id}`);
+  if (btn) {
+    btn.className = rsvpd.has(id) ? 'bg-primary-500 text-white px-4 py-1.5 rounded-full text-xs font-semibold transition-all' : 'bg-primary-50 text-primary-600 px-4 py-1.5 rounded-full text-xs font-semibold transition-all';
+    btn.textContent = rsvpd.has(id) ? '✓ Going' : 'Going';
+  }
+}
+
+function openStory(idx) {
+  const s = STORIES[idx];
+  STORIES[idx].seen = true;
+  const overlay = document.createElement('div');
+  overlay.className = 'fixed inset-0 bg-black z-50 flex items-center justify-center fade';
+  overlay.innerHTML = `
+    <div class="relative w-full max-w-sm h-screen max-h-[700px]">
+      <div class="absolute top-4 left-4 right-4 flex gap-1 z-10">
+        ${STORIES.map((_,i)=>`<div class="flex-1 h-1 rounded-full ${i<=idx?'bg-white':'bg-white/40'}"></div>`).join('')}
+      </div>
+      <div class="absolute top-10 left-4 z-10 flex items-center gap-2">
+        <img src="${s.avatar}" class="w-8 h-8 rounded-full border-2 border-white" />
+        <span class="text-white font-semibold text-sm">${s.user}</span>
+      </div>
+      <button onclick="this.closest('.fixed').remove()" class="absolute top-10 right-4 z-10 text-white text-2xl font-bold">×</button>
+      <img src="${s.img}" class="w-full h-full object-cover rounded-2xl" />
+      <div class="absolute inset-0 flex">
+        <div class="flex-1" onclick="${idx>0?`this.closest('.fixed').remove();openStory(${idx-1})`:''}"></div>
+        <div class="flex-1" onclick="${idx<STORIES.length-1?`this.closest('.fixed').remove();openStory(${idx+1})`:`this.closest('.fixed').remove()`}"></div>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  setTimeout(()=>{ if(idx<STORIES.length-1){ overlay.remove(); openStory(idx+1); } else { overlay.remove(); } }, 4000);
+}
+
+function openChat(id) {
+  const m = MESSAGES.find(msg=>msg.id===id);
+  const c = document.getElementById('content');
+  const msgs = [...CHAT];
+  c.innerHTML = `
+    <div class="flex flex-col h-[calc(100vh-8rem)] fade">
+      <div class="flex items-center gap-3 mb-4">
+        <button onclick="showPage('messages')" class="text-gray-500 mr-1">${icon('M15 19l-7-7 7-7','w-5 h-5')}</button>
+        <img src="${m.avatar}" class="w-10 h-10 rounded-full" />
+        <div class="flex-1"><p class="font-semibold">${m.user}</p><p class="text-xs text-green-500">Online</p></div>
+        <button class="p-2 rounded-full hover:bg-gray-100 text-primary-500">${icon('M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z','w-5 h-5')}</button>
+        <button class="p-2 rounded-full hover:bg-gray-100 text-primary-500">${icon('M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z','w-5 h-5')}</button>
+      </div>
+      <div id="chat-messages" class="flex-1 overflow-y-auto space-y-3 mb-3 px-1">
+        ${msgs.map(msg=>`
+          <div class="flex ${msg.from==='me'?'justify-end':'justify-start'}">
+            <div class="max-w-xs px-4 py-2.5 rounded-2xl text-sm ${msg.from==='me'?'bg-primary-500 text-white rounded-tr-sm':'bg-gray-100 text-gray-900 rounded-tl-sm'}">
+              ${msg.text}
+              <div class="text-xs mt-1 ${msg.from==='me'?'text-white/60':'text-gray-400'} text-right">${msg.time}</div>
+            </div>
+          </div>`).join('')}
+      </div>
+      <div class="flex items-end gap-2 border-t border-gray-100 pt-3">
+        <div class="flex-1 bg-gray-100 rounded-2xl px-4 py-2.5">
+          <input id="chat-input" class="bg-transparent text-sm w-full focus:outline-none" placeholder="Message..." onkeydown="if(event.key==='Enter'){sendMsg('${id}')}" />
+        </div>
+        <button onclick="sendMsg('${id}')" class="w-10 h-10 bg-primary-500 rounded-full flex items-center justify-center text-white flex-shrink-0">
+          ${icon('M12 19l9 2-9-18-9 18 9-2zm0 0v-8','w-4 h-4')}
+        </button>
+      </div>
+    </div>`;
+}
+
+function sendMsg(chatId) {
+  const input = document.getElementById('chat-input');
+  const text = input?.value?.trim();
+  if (!text) return;
+  const container = document.getElementById('chat-messages');
+  if (!container) return;
+  const now = new Date();
+  const time = now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+  const div = document.createElement('div');
+  div.className = 'flex justify-end fade';
+  div.innerHTML = `<div class="max-w-xs px-4 py-2.5 rounded-2xl text-sm bg-primary-500 text-white rounded-tr-sm">${text}<div class="text-xs mt-1 text-white/60 text-right">${time}</div></div>`;
+  container.appendChild(div);
+  input.value = '';
+  container.scrollTop = container.scrollHeight;
+  // Fake reply
+  setTimeout(()=>{
+    const replies = ['That sounds great!','Haha love it 😄','👍','For sure!','Miss you too!'];
+    const reply = document.createElement('div');
+    reply.className = 'flex justify-start fade';
+    reply.innerHTML = `<div class="max-w-xs px-4 py-2.5 rounded-2xl text-sm bg-gray-100 text-gray-900 rounded-tl-sm">${replies[Math.floor(Math.random()*replies.length)]}<div class="text-xs mt-1 text-gray-400 text-right">${time}</div></div>`;
+    container.appendChild(reply);
+    container.scrollTop = container.scrollHeight;
+  }, 1000 + Math.random()*1000);
+}
+
+function swipe(action) {
+  const card = document.getElementById(`match-card-${currentMatch}`);
+  if (!card) return;
+  card.style.transition = 'transform 0.4s ease, opacity 0.4s ease';
+  card.style.transform = action==='like' ? 'translateX(120%) rotate(20deg)' : 'translateX(-120%) rotate(-20deg)';
+  card.style.opacity = '0';
+  if (action==='like' && currentMatch < MATCHES.length) {
+    setTimeout(()=>{
+      const m = MATCHES[currentMatch];
+      if(Math.random()>0.4){
+        const popup = document.createElement('div');
+        popup.className = 'fixed inset-0 bg-black/80 flex items-center justify-center z-50 fade';
+        popup.innerHTML = `<div class="text-center text-white p-8"><div class="text-6xl mb-4">🎉</div><h2 class="text-4xl font-black mb-2">It's a Match!</h2><p class="text-lg opacity-80 mb-6">You and ${m.name} liked each other</p><img src="${m.avatar}" class="w-20 h-20 rounded-full border-4 border-primary-400 mx-auto mb-6" /><button onclick="this.closest('.fixed').remove()" class="bg-white text-gray-900 px-8 py-3 rounded-full font-bold">Keep Swiping</button></div>`;
+        document.body.appendChild(popup);
+        setTimeout(()=>popup.remove(), 4000);
+      }
+    }, 400);
+  }
+  currentMatch++;
+  if (currentMatch >= MATCHES.length) {
+    setTimeout(()=>{
+      const area = document.getElementById('swipe-area');
+      if(area) area.innerHTML = `<div class="absolute inset-0 flex flex-col items-center justify-center text-center"><p class="text-4xl mb-3">✨</p><p class="font-bold text-lg text-gray-600">You've seen everyone!</p><p class="text-sm text-gray-400 mb-4">Check back later for more</p><button onclick="currentMatch=0;showPage('match')" class="bg-primary-500 text-white px-6 py-2.5 rounded-full font-semibold">Refresh</button></div>`;
+    }, 500);
+  } else {
+    // Adjust remaining cards
+    for(let i=currentMatch;i<MATCHES.length;i++){
+      const c = document.getElementById(`match-card-${i}`);
+      if(c){
+        const diff = i - currentMatch;
+        c.style.transition = 'transform 0.3s ease';
+        c.style.transform = diff===0?'none':diff===1?'scale(0.97) translateY(8px)':'scale(0.94) translateY(16px)';
+        c.style.zIndex = MATCHES.length - diff;
+      }
+    }
+  }
+}
+
+function doSearch(q) {
+  const container = document.getElementById('search-results');
+  if (!q.trim()) { showPage('search'); return; }
+  const results = POSTS.filter(p=>p.caption.toLowerCase().includes(q.toLowerCase())||p.user.toLowerCase().includes(q.toLowerCase()));
+  const people = MESSAGES.filter(m=>m.user.toLowerCase().includes(q.toLowerCase()));
+  container.innerHTML = `
+    ${people.length ? `<p class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">People</p>
+    <div class="space-y-2 mb-4">${people.map(m=>`<div class="flex items-center gap-3 p-3 rounded-2xl hover:bg-gray-50 cursor-pointer"><img src="${m.avatar}" class="w-10 h-10 rounded-full" /><div class="flex-1"><p class="font-semibold text-sm">${m.user}</p></div><button class="border border-primary-500 text-primary-500 px-3 py-1 rounded-full text-xs font-semibold">Follow</button></div>`).join('')}</div>` : ''}
+    ${results.length ? `<p class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Posts</p>
+    <div class="grid grid-cols-3 gap-1">${results.map(p=>`<div class="aspect-square bg-gray-200 overflow-hidden rounded-sm"><img src="${p.img}" class="w-full h-full object-cover" /></div>`).join('')}</div>` : ''}
+    ${!people.length && !results.length ? '<p class="text-center text-gray-400 py-10">No results for "'+q+'"</p>' : ''}`;
+}
+
+function toggleDark() {
+  document.documentElement.classList.toggle('dark');
+  document.body.classList.toggle('bg-gray-900');
+  document.body.classList.toggle('text-white');
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+buildNav();
+showPage('home');
+</script>
+</body>
+</html>
