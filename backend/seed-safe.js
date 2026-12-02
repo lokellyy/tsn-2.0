@@ -227,7 +227,8 @@ for (const [i, { id, coords, city }] of nycLocations.entries()) {
   update.$set['privacy.location.visibility'] = i % 3 === 0 ? 'friends' : 'everyone';
   update.$set['privacy.location.precision'] = precision;
   update.$unset = { 'location.shareLocation': 1, 'location.lastSeen': 1, 'privacy.locationSharing': 1 };
-  await User.findByIdAndUpdate(id, update);
+  // strict: false so the $unset can remove fields that are no longer in the schema
+  await User.findByIdAndUpdate(id, update, { strict: false });
 }
 console.log(`Locations set for demo users (they expire in ${LOCATION_TTL_HOURS} hours)`);
 
