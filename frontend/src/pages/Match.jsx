@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Heart, X, Star, MessageCircle, Loader2, MapPin, Briefcase, UserPlus, Building2, GraduationCap, Globe } from 'lucide-react';
+import { Heart, X, Star, MessageCircle, Loader2, MapPin, Briefcase, UserPlus, Building2, Globe } from 'lucide-react';
 import api from '../services/api.js';
 import { toast } from 'react-toastify';
 import { Link } from 'react-router-dom';

@@ -1,12 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Calendar, MapPin, Users, Plus, Search, Filter, X, Loader2,
-  Clock, ChevronRight, Star, Globe, Lock, UserCheck, Ticket,
-  Flame, Music, Utensils, Briefcase, Dumbbell, Palette, BookOpen, PartyPopper,
+  Calendar, MapPin, Users, Plus, Search, X, Loader2,
+  Clock, Flame, Music, Utensils, Briefcase, Dumbbell, Palette, BookOpen, PartyPopper,
 } from 'lucide-react';
 import { format, isToday, isTomorrow, isPast } from 'date-fns';
-import { Link, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api from '../services/api.js';
 import { toast } from 'react-toastify';

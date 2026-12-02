@@ -103,6 +103,8 @@ npm run test:frontend    # UI tests (Vitest + Testing Library)
 
 What is covered: sign up, log in and token refresh; match scoring and swiping; tonight's events, RSVPs, invites and who can see attendees; nearby users and location privacy; and smoke tests for the Map, Match and Events pages.
 
+`npm run lint` checks both apps with ESLint. GitHub Actions runs lint, tests and the frontend build on every push to `main` and every pull request (`.github/workflows/ci.yml`).
+
 The backend tests start their own in-memory MongoDB, so Docker does not need to be running. The first run downloads a MongoDB binary (about 100 MB).
 
 ## Project layout
@@ -131,7 +133,6 @@ docker-compose.yml
 ## Roadmap
 
 - Matching that learns from who you actually meet and message
-- Continuous integration
 - Deploy (frontend on Vercel, API on Render or Railway, MongoDB Atlas)
 
 ## Status

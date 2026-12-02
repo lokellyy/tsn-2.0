@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle } from 'react-leaflet';
 import L from 'leaflet';
 import { useSelector } from 'react-redux';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Navigation, Calendar, Users, Loader2, MapPin, EyeOff, X } from 'lucide-react';
 import api from '../services/api.js';
 import { format } from 'date-fns';
@@ -162,10 +161,10 @@ export default function MapPage() {
     // show the map with events anyway instead of spinning forever.
     let located = false;
     const fallbackTimer = setTimeout(() => { if (!located) loadTonight(); }, GEOLOCATION_WAIT_MS);
-    const useFallback = () => { clearTimeout(fallbackTimer); if (!located) loadTonight(); };
+    const showWithoutLocation = () => { clearTimeout(fallbackTimer); if (!located) loadTonight(); };
 
     if (!navigator.geolocation) {
-      useFallback();
+      showWithoutLocation();
     } else {
       navigator.geolocation.getCurrentPosition((pos) => {
         located = true;
@@ -179,7 +178,7 @@ export default function MapPage() {
         });
         loadNearby(latitude, longitude);
         loadTonight(`?lat=${latitude}&lng=${longitude}`);
-      }, useFallback, { timeout: GEOLOCATION_WAIT_MS, maximumAge: 5 * 60 * 1000 });
+      }, showWithoutLocation, { timeout: GEOLOCATION_WAIT_MS, maximumAge: 5 * 60 * 1000 });
     }
     return () => clearTimeout(fallbackTimer);
   }, []);
