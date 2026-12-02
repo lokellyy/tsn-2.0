@@ -1,4 +1,4 @@
-import { screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi } from 'vitest';
 import { renderPage } from '../../test/utils.jsx';
 import MapPage from '../Map.jsx';
@@ -24,8 +24,17 @@ const friends = [
   { _id: 'f1', username: 'jordan', displayName: 'Jordan Wu', location: { coordinates: [-73.99, 40.73], city: 'New York' } },
 ];
 
-function mockApi({ nearby = [], tonightEvents = events } = {}) {
+const OFF = { visibility: 'off', precision: 'approximate', sharing: false, expiresAt: null };
+const LIVE = { visibility: 'friends', precision: 'approximate', sharing: true, expiresAt: new Date(Date.now() + 4 * 3600e3).toISOString() };
+
+function mockApi({ nearby = [], tonightEvents = events, status = OFF } = {}) {
+  api.put.mockImplementation((url, body) => {
+    if (url === '/users/settings/location') return Promise.resolve({ data: { location: { ...status, ...body, sharing: false } } });
+    if (url === '/users/me/location') return Promise.resolve({ data: { location: LIVE, stored: true } });
+    return Promise.resolve({ data: {} });
+  });
   api.get.mockImplementation((url) => {
+    if (url === '/users/me/location') return Promise.resolve({ data: { location: status } });
     if (url.startsWith('/users/nearby')) return Promise.resolve({ data: { users: nearby } });
     if (url.startsWith('/events/tonight')) return Promise.resolve({ data: { events: tonightEvents } });
     return Promise.resolve({ data: {} });
@@ -80,5 +89,48 @@ describe('Map page', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Tonight's Events/ }));
     expect(api.get).toHaveBeenCalledWith('/events/tonight');
     expect(screen.getAllByText('Rooftop Party').length).toBeGreaterThan(0);
+  });
+
+  it('does not send my location when sharing is off', async () => {
+    mockGeolocation();
+    mockApi({ status: OFF });
+    renderPage(<MapPage />);
+    expect(await screen.findByText('Your location is hidden')).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalledWith('/users/me/location', expect.anything());
+  });
+
+  it('sends my location when sharing is on and shows until when', async () => {
+    mockGeolocation();
+    mockApi({ status: LIVE });
+    renderPage(<MapPage />);
+    expect(await screen.findByText(/Sharing an approximate spot with friends until/)).toBeInTheDocument();
+    expect(api.put).toHaveBeenCalledWith('/users/me/location', { lat: 40.73, lng: -73.99 });
+  });
+
+  it('turns sharing on from the map', async () => {
+    mockGeolocation();
+    mockApi({ status: OFF });
+    renderPage(<MapPage />);
+    await screen.findByText('Your location is hidden');
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Who can see my location' })).getByRole('button', { name: 'Friends' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/users/settings/location', { visibility: 'friends' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/users/me/location', { lat: 40.73, lng: -73.99 }));
+    expect(await screen.findByText(/Sharing an approximate spot with friends/)).toBeInTheDocument();
+  });
+
+  it('marks approximate locations in the popup', async () => {
+    mockGeolocation();
+    mockApi({ nearby: [{ ...friends[0], location: { ...friends[0].location, approximate: true } }] });
+    renderPage(<MapPage />);
+    expect(await screen.findByText(/approximate area/)).toBeInTheDocument();
+  });
+
+  it('loads events without location when the browser has no geolocation', async () => {
+    Object.defineProperty(global.navigator, 'geolocation', { configurable: true, value: undefined });
+    mockApi();
+    renderPage(<MapPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Tonight's Events/ }));
+    expect(api.get).toHaveBeenCalledWith('/events/tonight');
   });
 });

@@ -53,14 +53,19 @@ const userSchema = new mongoose.Schema(
     workExperience: [workExperienceSchema],
     education: [educationSchema],
 
-    // Location
+    // Location. `location` holds the exact point from the user's device and is
+    // private. `sharedLocation` is what others may see (exact or ~500 m grid),
+    // set only while sharing is on. See src/services/location.js.
     location: {
       type: { type: String, enum: ['Point'], default: 'Point' },
       coordinates: { type: [Number], default: [0, 0] }, // [lng, lat]
       city: String,
       country: String,
-      shareLocation: { type: Boolean, default: false },
-      lastSeen: Date,
+      updatedAt: Date,
+    },
+    sharedLocation: {
+      type: { type: String, enum: ['Point'] },
+      coordinates: { type: [Number], default: undefined }, // [lng, lat]
     },
 
     // Social
@@ -90,7 +95,10 @@ const userSchema = new mongoose.Schema(
     },
     privacy: {
       profileVisibility: { type: String, enum: ['public', 'friends', 'private'], default: 'public' },
-      locationSharing: { type: Boolean, default: false },
+      location: {
+        visibility: { type: String, enum: ['off', 'friends', 'everyone'], default: 'off' },
+        precision: { type: String, enum: ['exact', 'approximate'], default: 'approximate' },
+      },
       onlineStatus: { type: Boolean, default: true },
     },
 
@@ -103,7 +111,7 @@ const userSchema = new mongoose.Schema(
 );
 
 // Indexes
-userSchema.index({ location: '2dsphere' });
+userSchema.index({ sharedLocation: '2dsphere' });
 
 // Hash password before saving
 userSchema.pre('save', async function (next) {
@@ -122,6 +130,10 @@ userSchema.methods.toPublicProfile = function () {
   delete obj.refreshTokens;
   delete obj.email;
   delete obj.phone;
+  delete obj.location?.coordinates;
+  delete obj.location?.updatedAt;
+  delete obj.sharedLocation;
+  delete obj.privacy;
   return obj;
 };
 

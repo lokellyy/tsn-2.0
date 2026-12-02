@@ -7,6 +7,7 @@ Nexus combines a live social map (where your friends are and which events are ha
 ## Features
 
 - **Social map**: friends and tonight's events on a live map, with "going" counts (Leaflet + browser location)
+- **Location privacy**: sharing is off by default. Choose who sees you (off, friends, everyone) and how precisely (exact, or rounded to about 500 m). The server enforces this, never sends your exact spot when you pick approximate, and drops shared locations 4 hours after your last update.
 - **Match**: a short questionnaire plus shared interests and values produce a 0 to 100 compatibility score; swipe through candidates
 - **Events**: create events, RSVP, and see who is going
 - **Feed**: posts, hashtags, likes, comments, and suggested people to follow
@@ -49,6 +50,8 @@ npm run dev
 Frontend: http://localhost:3000 · API: http://localhost:5000
 
 Demo login: `demo` / `password123`.
+
+Demo users' map locations expire after 4 hours, like real ones. Run `node backend/seed-safe.js` again to bring them back.
 
 To run everything in Docker instead: `docker-compose up -d`.
 
@@ -103,7 +106,6 @@ docker-compose.yml
 ## Roadmap
 
 - Smarter matching that learns from who you actually meet, not just questionnaire answers
-- Privacy controls for location (ghost mode, friends-only, fuzzy location)
 - "Plans" for tonight: invite friends to an event in one tap
 - Continuous integration
 - Deploy (frontend on Vercel, API on Render or Railway, MongoDB Atlas)

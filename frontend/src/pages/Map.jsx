@@ -3,7 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, Circle } from 'react-leaflet';
 import L from 'leaflet';
 import { useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Navigation, Calendar, Users, Loader2, MapPin } from 'lucide-react';
+import { Navigation, Calendar, Users, Loader2, MapPin, EyeOff } from 'lucide-react';
 import api from '../services/api.js';
 import { format } from 'date-fns';
 import { Link } from 'react-router-dom';
@@ -30,37 +30,136 @@ const createEventIcon = (count) =>
     iconAnchor: [40, 20],
   });
 
+const GEOLOCATION_WAIT_MS = 8000;
+
+const VISIBILITY_OPTIONS = [
+  ['off', 'Off'],
+  ['friends', 'Friends'],
+  ['everyone', 'Everyone'],
+];
+
+// Shows and changes who can see my location. The server enforces the rules;
+// this only reflects them.
+function LocationSharingBar({ status, onChange, saving }) {
+  if (!status) return null;
+  const live = status.sharing && status.expiresAt;
+  return (
+    <div className="bg-white dark:bg-gray-800 rounded-2xl p-3 shadow-sm border border-gray-100 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="flex items-center gap-2 flex-1 min-w-0">
+        {status.visibility === 'off' ? (
+          <EyeOff className="w-4 h-4 text-gray-400 flex-shrink-0" />
+        ) : (
+          <MapPin className="w-4 h-4 text-primary-500 flex-shrink-0" />
+        )}
+        <p className="text-sm text-gray-600 dark:text-gray-300 truncate" data-testid="sharing-status">
+          {status.visibility === 'off'
+            ? 'Your location is hidden'
+            : live
+              ? `Sharing ${status.precision === 'approximate' ? 'an approximate spot' : 'your exact spot'} with ${status.visibility === 'friends' ? 'friends' : 'everyone'} until ${format(new Date(status.expiresAt), 'h:mm a')}`
+              : 'Sharing is on, but we could not get your location'}
+        </p>
+      </div>
+      <div className="flex items-center gap-2">
+        <div className="flex bg-gray-100 dark:bg-gray-700 rounded-xl p-0.5" role="group" aria-label="Who can see my location">
+          {VISIBILITY_OPTIONS.map(([value, label]) => (
+            <button
+              key={value}
+              disabled={saving}
+              onClick={() => onChange({ visibility: value })}
+              aria-pressed={status.visibility === value}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${status.visibility === value ? 'bg-primary-500 text-white shadow' : 'text-gray-500'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {status.visibility !== 'off' && (
+          <button
+            disabled={saving}
+            onClick={() => onChange({ precision: status.precision === 'exact' ? 'approximate' : 'exact' })}
+            className="px-3 py-1 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 text-gray-500"
+            title="Approximate rounds your spot to about 500 m"
+          >
+            {status.precision === 'exact' ? 'Exact' : '~500 m'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function MapPage() {
   const { user } = useSelector((s) => s.auth);
   const [friendLocations, setFriendLocations] = useState([]);
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [center, setCenter] = useState([40.7128, -74.0060]); // Default NYC
+  const [myCoords, setMyCoords] = useState(null); // { lat, lng } once the browser gives it
+  const [sharing, setSharing] = useState(null);
+  const [savingSharing, setSavingSharing] = useState(false);
   const [selectedTab, setSelectedTab] = useState('friends');
   const [selectedEvent, setSelectedEvent] = useState(null);
 
-  useEffect(() => {
-    // Get user's current location
-    navigator.geolocation?.getCurrentPosition((pos) => {
-      const { latitude, longitude } = pos.coords;
-      setCenter([latitude, longitude]);
-      // Update on server
-      api.get(`/users/nearby?lat=${latitude}&lng=${longitude}`).then((res) => {
-        setFriendLocations(res.data.users || []);
-      }).catch(() => {});
+  const loadNearby = (lat, lng) =>
+    api.get(`/users/nearby?lat=${lat}&lng=${lng}`).then((res) => {
+      setFriendLocations(res.data.users || []);
+    }).catch(() => {});
 
-      api.get(`/events/tonight?lat=${latitude}&lng=${longitude}`).then((res) => {
+  // Send my position to the server. It only stores it if my setting allows sharing.
+  const shareMyLocation = (coords) =>
+    api.put('/users/me/location', coords).then((res) => setSharing(res.data.location)).catch(() => {});
+
+  useEffect(() => {
+    const statusRequest = api.get('/users/me/location')
+      .then((res) => { setSharing(res.data.location); return res.data.location; })
+      .catch(() => null);
+
+    const loadTonight = (query = '') =>
+      api.get(`/events/tonight${query}`).then((res) => {
         setEvents(res.data.events || []);
-        setLoading(false);
-      }).catch(() => setLoading(false));
-    }, () => {
-      // Fallback: load events without location
-      api.get('/events/tonight').then((res) => {
-        setEvents(res.data.events || []);
-        setLoading(false);
-      }).catch(() => setLoading(false));
-    });
+      }).catch(() => {}).finally(() => setLoading(false));
+
+    // If the browser never answers (no geolocation, or the prompt is ignored),
+    // show the map with events anyway instead of spinning forever.
+    let located = false;
+    const fallbackTimer = setTimeout(() => { if (!located) loadTonight(); }, GEOLOCATION_WAIT_MS);
+    const useFallback = () => { clearTimeout(fallbackTimer); if (!located) loadTonight(); };
+
+    if (!navigator.geolocation) {
+      useFallback();
+    } else {
+      navigator.geolocation.getCurrentPosition((pos) => {
+        located = true;
+        clearTimeout(fallbackTimer);
+        const { latitude, longitude } = pos.coords;
+        setCenter([latitude, longitude]);
+        setMyCoords({ lat: latitude, lng: longitude });
+
+        statusRequest.then((status) => {
+          if (status && status.visibility !== 'off') shareMyLocation({ lat: latitude, lng: longitude });
+        });
+        loadNearby(latitude, longitude);
+        loadTonight(`?lat=${latitude}&lng=${longitude}`);
+      }, useFallback, { timeout: GEOLOCATION_WAIT_MS, maximumAge: 5 * 60 * 1000 });
+    }
+    return () => clearTimeout(fallbackTimer);
   }, []);
+
+  const changeSharing = async (change) => {
+    setSavingSharing(true);
+    try {
+      const res = await api.put('/users/settings/location', change);
+      let status = res.data.location;
+      if (status.visibility !== 'off' && myCoords) {
+        status = (await api.put('/users/me/location', myCoords)).data.location;
+      }
+      setSharing(status);
+    } catch {
+      // keep the old status on failure
+    } finally {
+      setSavingSharing(false);
+    }
+  };
 
   if (loading) return <div className="flex justify-center items-center h-96"><Loader2 className="w-8 h-8 animate-spin text-primary-500" /></div>;
 
@@ -78,6 +177,8 @@ export default function MapPage() {
           </button>
         ))}
       </div>
+
+      <LocationSharingBar status={sharing} onChange={changeSharing} saving={savingSharing} />
 
       {/* Map */}
       <div className="flex-1 rounded-2xl overflow-hidden shadow-sm border border-gray-200 dark:border-gray-700">
@@ -99,19 +200,27 @@ export default function MapPage() {
             const [lng, lat] = friend.location?.coordinates || [0, 0];
             if (!lat || !lng) return null;
             return (
-              <Marker key={friend._id} position={[lat, lng]} icon={createUserIcon(friend.avatar)}>
-                <Popup>
-                  <div className="flex items-center gap-2 p-1">
-                    <div className="w-10 h-10 rounded-full overflow-hidden bg-gray-200">
-                      {friend.avatar && <img src={friend.avatar} alt="" className="w-full h-full object-cover" />}
+              <React.Fragment key={friend._id}>
+                <Marker position={[lat, lng]} icon={createUserIcon(friend.avatar, friend.isFriend ? '#22c55e' : '#6366f1')}>
+                  <Popup>
+                    <div className="flex items-center gap-2 p-1">
+                      <div className="w-10 h-10 rounded-full overflow-hidden bg-gray-200">
+                        {friend.avatar && <img src={friend.avatar} alt="" className="w-full h-full object-cover" />}
+                      </div>
+                      <div>
+                        <Link to={`/${friend.username}`} className="font-semibold text-primary-600 hover:underline">{friend.displayName}</Link>
+                        <p className="text-xs text-gray-500">
+                          {friend.location?.city}
+                          {friend.location?.approximate && ' · approximate area'}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <Link to={`/${friend.username}`} className="font-semibold text-primary-600 hover:underline">{friend.displayName}</Link>
-                      <p className="text-xs text-gray-500">{friend.location?.city}</p>
-                    </div>
-                  </div>
-                </Popup>
-              </Marker>
+                  </Popup>
+                </Marker>
+                {friend.location?.approximate && (
+                  <Circle center={[lat, lng]} radius={250} pathOptions={{ color: '#6366f1', fillColor: '#6366f1', fillOpacity: 0.08, weight: 1 }} />
+                )}
+              </React.Fragment>
             );
           })}
 
@@ -169,7 +278,7 @@ export default function MapPage() {
         <div className="card p-6 text-center text-gray-500">
           <Navigation className="w-8 h-8 mx-auto mb-2 opacity-40" />
           <p className="font-medium">No friends nearby</p>
-          <p className="text-sm">Friends who share their location will appear here</p>
+          <p className="text-sm">People who share their location with you will appear here</p>
         </div>
       )}
     </div>

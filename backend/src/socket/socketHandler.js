@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { isValidCoords, locationUpdate } from '../services/location.js';
 import Message from '../models/Message.js';
 import Conversation from '../models/Conversation.js';
 import Notification from '../models/Notification.js';
@@ -193,23 +194,27 @@ export const initSocket = (io) => {
 
     // ─── LOCATION ────────────────────────────────────────────────────────────
 
-    socket.on('location:update', async ({ coordinates }) => {
+    // Same rules as PUT /api/users/me/location: nothing is stored while sharing
+    // is off, and friends only ever receive the shared (possibly approximate) point.
+    socket.on('location:update', async ({ coordinates } = {}) => {
       try {
-        await User.findByIdAndUpdate(userId, {
-          'location.coordinates': coordinates,
-          'location.lastSeen': new Date(),
-        });
-        // Broadcast to friends
-        const user = await User.findById(userId).select('friends privacy');
-        if (user?.privacy?.locationSharing) {
-          user.friends.forEach((friendId) => {
-            io.to(`user:${friendId}`).emit('location:friend', {
-              userId,
-              coordinates,
-              lastSeen: new Date(),
-            });
+        const [lng, lat] = Array.isArray(coordinates) ? coordinates.map(Number) : [];
+        if (!isValidCoords(lng, lat)) return;
+        const user = await User.findById(userId).select('privacy');
+        const visibility = user?.privacy?.location?.visibility || 'off';
+        if (visibility === 'off') return;
+        const updated = await User.findByIdAndUpdate(
+          userId,
+          locationUpdate([lng, lat], user.privacy.location.precision),
+          { new: true }
+        ).select('friends sharedLocation location.updatedAt');
+        updated.friends.forEach((friendId) => {
+          io.to(`user:${friendId}`).emit('location:friend', {
+            userId,
+            coordinates: updated.sharedLocation.coordinates,
+            updatedAt: updated.location.updatedAt,
           });
-        }
+        });
       } catch (err) {
         socket.emit('error', { message: err.message });
       }

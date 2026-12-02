@@ -16,6 +16,7 @@ import Event from './src/models/Event.js';
 import Conversation from './src/models/Conversation.js';
 import Message from './src/models/Message.js';
 import Match from './src/models/Match.js';
+import { locationUpdate, LOCATION_TTL_HOURS } from './src/services/location.js';
 
 dotenv.config({ path: fileURLToPath(new URL('./.env', import.meta.url)) });
 await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/socialapp');
@@ -217,16 +218,18 @@ const nycLocations = [
   { id: dev._id,    coords: [-74.005, 40.742], city: 'New York' },
   { id: priya._id,  coords: [-73.969, 40.672], city: 'Brooklyn' },
 ];
-for (const { id, coords, city } of nycLocations) {
-  await User.findByIdAndUpdate(id, {
-    'location.type': 'Point',
-    'location.coordinates': coords,
-    'location.city': city,
-    'location.shareLocation': true,
-    'privacy.locationSharing': true,
-  });
+// Real users start with sharing off. Demo users share so the map has something
+// to show: a mix of friends-only / everyone and exact / approximate (~500 m).
+// Shared locations expire after a few hours, so re-run this script to refresh them.
+for (const [i, { id, coords, city }] of nycLocations.entries()) {
+  const precision = i % 2 === 0 ? 'exact' : 'approximate';
+  const update = locationUpdate(coords, precision, { city });
+  update.$set['privacy.location.visibility'] = i % 3 === 0 ? 'friends' : 'everyone';
+  update.$set['privacy.location.precision'] = precision;
+  update.$unset = { 'location.shareLocation': 1, 'location.lastSeen': 1, 'privacy.locationSharing': 1 };
+  await User.findByIdAndUpdate(id, update);
 }
-console.log('Locations set for demo users');
+console.log(`Locations set for demo users (they expire in ${LOCATION_TTL_HOURS} hours)`);
 
 // ── 9. Messages — direct convos + group chat between demo users & your account
 const convCount = await Conversation.countDocuments({});

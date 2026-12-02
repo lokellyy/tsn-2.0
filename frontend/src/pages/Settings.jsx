@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Lock, Eye, LogOut, Moon, Sun, ChevronRight, Loader2, Key, BellOff, Shield, Trash2, UserX, Download } from 'lucide-react';
@@ -44,7 +44,11 @@ export default function Settings() {
     friendRequests: true, matches: true, events: true, push: true, email: true,
   });
   const [privacy, setPrivacy] = useState(user?.privacy || {
-    profileVisibility: 'public', locationSharing: false, onlineStatus: true,
+    profileVisibility: 'public', onlineStatus: true,
+  });
+  const [locationSettings, setLocationSettings] = useState({
+    visibility: user?.privacy?.location?.visibility || 'off',
+    precision: user?.privacy?.location?.precision || 'approximate',
   });
   const [saving, setSaving] = useState(false);
   const [darkMode, setDarkMode] = useState(document.documentElement.classList.contains('dark'));
@@ -71,6 +75,27 @@ export default function Settings() {
       dispatch(updateUser({ privacy: updated }));
       toast.success('Privacy settings saved');
     } catch { toast.error('Failed to save'); }
+  };
+
+  useEffect(() => {
+    api.get('/users/me/location')
+      .then((res) => setLocationSettings({ visibility: res.data.location.visibility, precision: res.data.location.precision }))
+      .catch(() => {});
+  }, []);
+
+  const handleLocationChange = async (key, value) => {
+    const previous = locationSettings;
+    setLocationSettings({ ...locationSettings, [key]: value });
+    try {
+      const res = await api.put('/users/settings/location', { [key]: value });
+      const { visibility, precision } = res.data.location;
+      setLocationSettings({ visibility, precision });
+      dispatch(updateUser({ privacy: { ...privacy, location: { visibility, precision } } }));
+      toast.success('Location settings saved');
+    } catch {
+      setLocationSettings(previous);
+      toast.error('Failed to save');
+    }
   };
 
   const toggleDarkMode = () => {
@@ -139,12 +164,28 @@ export default function Settings() {
 
       {/* Privacy */}
       <Section title="Privacy & Safety">
-        <div className="flex items-center justify-between p-3 rounded-xl">
-          <div>
-            <span className="text-sm font-medium block">Location Sharing</span>
-            <span className="text-xs text-gray-400">Let friends see your location on the map</span>
+        <div className="p-3">
+          <span className="text-sm font-medium block">Who can see my location</span>
+          <span className="text-xs text-gray-400 block mb-2">Shown on the map for 4 hours after you last open it. Off forgets your location.</span>
+          <div className="flex gap-2">
+            {[['off', 'Off'], ['friends', 'Friends'], ['everyone', 'Everyone']].map(([opt, label]) => (
+              <button key={opt} onClick={() => handleLocationChange('visibility', opt)}
+                className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${locationSettings.visibility === opt ? 'bg-primary-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600'}`}>
+                {label}
+              </button>
+            ))}
           </div>
-          <Toggle checked={privacy.locationSharing} onChange={(v) => handlePrivacyChange('locationSharing', v)} />
+        </div>
+        <div className="p-3">
+          <span className="text-sm font-medium block mb-2">Location precision</span>
+          <div className="flex gap-2">
+            {[['approximate', 'Approximate (~500 m)'], ['exact', 'Exact']].map(([opt, label]) => (
+              <button key={opt} onClick={() => handleLocationChange('precision', opt)}
+                className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${locationSettings.precision === opt ? 'bg-primary-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="flex items-center justify-between p-3 rounded-xl">
           <div>
