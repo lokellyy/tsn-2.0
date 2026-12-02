@@ -1,4 +1,4 @@
-# CLAUDE.md: Nexus (social map + matchmaking app)
+# CLAUDE.md: TSN 2.0 (social map + matchmaking app)
 
 Hand-off notes for Claude Code. Read this first.
 
