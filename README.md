@@ -73,6 +73,8 @@ npm run test:backend     # API tests (Vitest + Supertest + in-memory MongoDB)
 npm run test:frontend    # UI tests (Vitest + Testing Library)
 ```
 
+What is covered: sign up, log in and token refresh; match scoring and swiping; tonight's events and RSVPs; nearby users; and smoke tests for the Map and Match pages.
+
 The backend tests start their own in-memory MongoDB, so Docker does not need to be running. The first run downloads a MongoDB binary (about 100 MB).
 
 ## Project layout
@@ -84,6 +86,7 @@ backend/
     server.js    connects to MongoDB and starts the app
     models/      Mongoose schemas (User, Post, Event, Match, ...)
     routes/      REST API (auth, posts, users, matches, events, messages, ...)
+    services/    logic with no Express or database code (match scoring)
     socket/      real-time chat, presence, and calls
     middleware/  auth and uploads
   seed.js, seed-safe.js
