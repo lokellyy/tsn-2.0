@@ -10,6 +10,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api from '../services/api.js';
 import { toast } from 'react-toastify';
+import FriendsGoing from '../components/Events/FriendsGoing.jsx';
+import InviteFriendsModal from '../components/Events/InviteFriendsModal.jsx';
+import LocationPicker from '../components/Events/LocationPicker.jsx';
+import { applyRsvp, canInvite } from '../components/Events/rsvp.js';
 
 const CATEGORIES = [
   { key: 'all', label: 'All', icon: Flame },
@@ -42,9 +46,11 @@ function formatEventDate(date) {
 
 function EventCard({ event, onRSVP }) {
   const { user } = useSelector((s) => s.auth);
-  const goingCount = event.attendees?.filter((a) => a.status === 'going').length || 0;
-  const interestedCount = event.attendees?.filter((a) => a.status === 'interested').length || 0;
-  const myStatus = event.attendees?.find((a) => (a.user?._id || a.user) === user?._id)?.status;
+  const [inviting, setInviting] = useState(false);
+  // Counts come from the server; attendee names are limited to my friends, the host and me.
+  const goingCount = event.goingCount ?? 0;
+  const interestedCount = event.interestedCount ?? 0;
+  const myStatus = event.myStatus;
   const isFull = event.maxAttendees && goingCount >= event.maxAttendees;
   const past = isPast(new Date(event.startDate));
 
@@ -103,17 +109,11 @@ function EventCard({ event, onRSVP }) {
           </div>
         ) : null}
 
-        {/* Attendees avatars */}
+        <FriendsGoing friends={event.friendsGoing} className="mb-2" />
+
+        {/* Counts */}
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            {event.attendees?.slice(0, 5).map((a, i) => (
-              <div
-                key={i}
-                className="w-6 h-6 rounded-full border-2 border-white overflow-hidden bg-gray-200 -ml-2 first:ml-0"
-              >
-                {a.user?.avatar && <img src={a.user.avatar} alt="" className="w-full h-full object-cover" />}
-              </div>
-            ))}
             {goingCount > 0 && (
               <span className="text-xs text-gray-500 ml-1">
                 {goingCount} going{interestedCount > 0 ? ` · ${interestedCount} interested` : ''}
@@ -154,9 +154,20 @@ function EventCard({ event, onRSVP }) {
             >
               {myStatus === 'interested' ? '⭐ Interested' : 'Interested'}
             </motion.button>
+            {canInvite(event, user) && (
+              <motion.button
+                whileTap={{ scale: 0.95 }}
+                onClick={() => setInviting(true)}
+                className="px-3 py-2 rounded-xl text-sm font-semibold bg-gray-100 dark:bg-gray-700 text-gray-600 hover:bg-gray-200"
+                aria-label="Invite friends"
+              >
+                <Users className="w-4 h-4" />
+              </motion.button>
+            )}
           </div>
         )}
       </div>
+      {inviting && <InviteFriendsModal event={event} onClose={() => setInviting(false)} />}
     </motion.div>
   );
 }
@@ -175,6 +186,7 @@ function CreateEventModal({ onClose, onCreated }) {
     visibility: 'public',
   });
   const [loading, setLoading] = useState(false);
+  const [coordinates, setCoordinates] = useState(null); // [lng, lat] from the map picker
   const [coverFile, setCoverFile] = useState(null);
   const [coverPreview, setCoverPreview] = useState(null);
 
@@ -188,6 +200,7 @@ function CreateEventModal({ onClose, onCreated }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.title || !form.startDate) return toast.error('Title and start date are required');
+    if (!coordinates) return toast.error('Tap the map to place your event');
     setLoading(true);
     try {
       const fd = new FormData();
@@ -196,7 +209,7 @@ function CreateEventModal({ onClose, onCreated }) {
       fd.append('category', form.category);
       fd.append('startDate', new Date(form.startDate).toISOString());
       if (form.endDate) fd.append('endDate', new Date(form.endDate).toISOString());
-      fd.append('location', JSON.stringify({ venue: form.venue, address: form.address, city: form.city }));
+      fd.append('location', JSON.stringify({ venue: form.venue, address: form.address, city: form.city, coordinates }));
       fd.append('visibility', form.visibility);
       if (form.maxAttendees) fd.append('maxAttendees', form.maxAttendees);
       if (coverFile) fd.append('coverImage', coverFile);
@@ -307,6 +320,7 @@ function CreateEventModal({ onClose, onCreated }) {
 
           {/* Location */}
           <div className="space-y-2">
+            <LocationPicker value={coordinates} onChange={setCoordinates} />
             <input className="input" placeholder="Venue name" value={form.venue} onChange={(e) => setForm({ ...form, venue: e.target.value })} />
             <input className="input" placeholder="Address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
             <input className="input" placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
@@ -360,6 +374,8 @@ export default function Events() {
   const [tab, setTab] = useState('discover');
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
+  const [tonightEvents, setTonightEvents] = useState(null);
+  const [invites, setInvites] = useState([]);
 
   const loadEvents = useCallback(async (reset = false) => {
     setLoading(true);
@@ -378,10 +394,7 @@ export default function Events() {
   const loadMyEvents = async () => {
     try {
       const res = await api.get('/events?visibility=friends&limit=50');
-      setMyEvents(res.data.events?.filter((e) =>
-        e.creator?._id === user?._id ||
-        e.attendees?.some((a) => (a.user?._id || a.user) === user?._id && a.status === 'going')
-      ) || []);
+      setMyEvents(res.data.events?.filter((e) => e.creator?._id === user?._id || e.myStatus === 'going') || []);
     } catch {}
   };
 
@@ -392,7 +405,38 @@ export default function Events() {
 
   useEffect(() => {
     if (tab === 'mine') loadMyEvents();
+    if (tab === 'tonight' && tonightEvents === null) {
+      api.get('/events/tonight')
+        .then((res) => setTonightEvents(res.data.events || []))
+        .catch(() => setTonightEvents([]));
+    }
   }, [tab]);
+
+  const loadInvites = () =>
+    api.get('/events/invites/me').then((res) => setInvites(res.data.invites || [])).catch(() => {});
+
+  useEffect(() => { loadInvites(); }, []);
+
+  const respondToInvite = async (invite, status) => {
+    try {
+      await api.post(`/events/invites/${invite._id}/respond`, { status });
+      setInvites((prev) => prev.filter((i) => i._id !== invite._id));
+      if (status === 'going') {
+        updateEverywhere(invite.event._id, (e) => applyRsvp(e, 'going', user));
+        toast.success("You're going! 🎉");
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not answer invite');
+    }
+  };
+
+  // Apply a change to an event in every list on this page.
+  const updateEverywhere = (eventId, change) => {
+    const update = (list) => list?.map((e) => (e._id === eventId ? change(e) : e));
+    setEvents(update);
+    setMyEvents(update);
+    setTonightEvents(update);
+  };
 
   const handleRSVP = async (eventId, status) => {
     try {
@@ -403,17 +447,7 @@ export default function Events() {
         await api.post(`/events/${eventId}/attend`, { status });
       }
 
-      // Update event in state
-      setEvents((prev) =>
-        prev.map((e) => {
-          if (e._id !== eventId) return e;
-          const filtered = e.attendees?.filter((a) => (a.user?._id || a.user) !== user?._id) || [];
-          return {
-            ...e,
-            attendees: status ? [...filtered, { user: { _id: user._id, avatar: user.avatar }, status }] : filtered,
-          };
-        })
-      );
+      updateEverywhere(eventId, (e) => applyRsvp(e, status, user));
       toast.success(status === 'going' ? "You're going! 🎉" : status === 'interested' ? 'Marked as interested!' : 'RSVP removed');
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to RSVP');
@@ -453,6 +487,28 @@ export default function Events() {
         />
       </div>
 
+      {/* Invites from friends */}
+      {invites.length > 0 && (
+        <div className="card p-3 mb-4 space-y-2" data-testid="invites">
+          <p className="text-sm font-semibold">Invites</p>
+          {invites.map((invite) => (
+            <div key={invite._id} className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full overflow-hidden bg-gray-200 flex-shrink-0">
+                {invite.from?.avatar && <img src={invite.from.avatar} alt="" className="w-full h-full object-cover" />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm truncate"><span className="font-semibold">{invite.from?.displayName}</span> invited you to {invite.event.title}</p>
+                <p className="text-xs text-gray-500">{formatEventDate(invite.event.startDate)}</p>
+              </div>
+              <button onClick={() => respondToInvite(invite, 'going')} className="btn-primary text-xs px-3 py-1.5">I'm going</button>
+              <button onClick={() => respondToInvite(invite, 'declined')} className="text-xs text-gray-400 hover:text-gray-600 px-2" aria-label="Decline invite">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Tabs */}
       <div className="flex bg-white dark:bg-gray-800 rounded-2xl p-1 mb-4 border border-gray-100 dark:border-gray-700">
         {[['discover', 'Discover'], ['mine', 'My Events'], ['tonight', "Tonight"]].map(([key, label]) => (
@@ -486,7 +542,7 @@ export default function Events() {
       )}
 
       {/* Tonight */}
-      {tab === 'tonight' && <TonightTab user={user} onRSVP={handleRSVP} />}
+      {tab === 'tonight' && <TonightTab events={tonightEvents} onRSVP={handleRSVP} />}
 
       {/* My Events */}
       {tab === 'mine' && (
@@ -556,18 +612,8 @@ export default function Events() {
   );
 }
 
-function TonightTab({ user, onRSVP }) {
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    api.get('/events/tonight')
-      .then((res) => setEvents(res.data.events || []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) return <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-primary-500" /></div>;
+function TonightTab({ events, onRSVP }) {
+  if (events === null) return <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-primary-500" /></div>;
 
   if (events.length === 0) {
     return (

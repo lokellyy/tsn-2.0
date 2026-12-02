@@ -6,3 +6,4 @@ export const Popup = ({ children }) => <div>{children}</div>;
 export const Marker = ({ children, eventHandlers }) => (
   <div data-testid="marker" onClick={eventHandlers?.click}>{children}</div>
 );
+export const useMapEvents = () => null;

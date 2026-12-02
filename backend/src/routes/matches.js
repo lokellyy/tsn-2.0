@@ -4,6 +4,8 @@ import Match from '../models/Match.js';
 import User from '../models/User.js';
 import Conversation from '../models/Conversation.js';
 import Notification from '../models/Notification.js';
+import Event from '../models/Event.js';
+import { startOfToday } from '../services/eventView.js';
 import { QUESTIONNAIRE, LOOKING_FOR_BY_TYPE, calcCompatibility } from '../services/matching.js';
 
 const router = express.Router();
@@ -64,9 +66,20 @@ router.get('/candidates', protect, async (req, res) => {
       .select('username displayName avatar bio dateOfBirth headline matchingProfile location.city')
       .limit(20);
 
+    // Public events from today on that I'm going to, to show "you're both going to X".
+    const myEvents = await Event.find({
+      startDate: { $gte: startOfToday() },
+      isCancelled: false,
+      visibility: 'public',
+      attendees: { $elemMatch: { user: req.user._id, status: 'going' } },
+    }).select('title startDate attendees');
+
     const scoredCandidates = candidates.map((candidate) => {
       const { score, sharedInterests, sharedValues } = calcCompatibility(currentUser, candidate);
-      return { ...candidate.toObject(), compatibilityScore: score, sharedInterests, sharedValues };
+      const sharedEvents = myEvents
+        .filter((e) => e.attendees.some((a) => a.status === 'going' && a.user.toString() === candidate.id))
+        .map((e) => ({ _id: e._id, title: e.title, startDate: e.startDate }));
+      return { ...candidate.toObject(), compatibilityScore: score, sharedInterests, sharedValues, sharedEvents };
     });
 
     scoredCandidates.sort((a, b) => b.compatibilityScore - a.compatibilityScore);

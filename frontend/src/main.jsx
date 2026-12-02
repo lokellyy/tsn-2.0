@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import 'leaflet/dist/leaflet.css';
+import './lib/leafletIcons.js';
 import App from './App.jsx';
 import { store } from './store/index.js';
 import { injectStore } from './services/api.js';

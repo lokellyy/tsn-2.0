@@ -3,14 +3,15 @@ import { MapContainer, TileLayer, Marker, Popup, Circle } from 'react-leaflet';
 import L from 'leaflet';
 import { useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Navigation, Calendar, Users, Loader2, MapPin, EyeOff } from 'lucide-react';
+import { Navigation, Calendar, Users, Loader2, MapPin, EyeOff, X } from 'lucide-react';
 import api from '../services/api.js';
 import { format } from 'date-fns';
 import { Link } from 'react-router-dom';
+import { toast } from 'react-toastify';
+import FriendsGoing from '../components/Events/FriendsGoing.jsx';
+import InviteFriendsModal from '../components/Events/InviteFriendsModal.jsx';
+import { applyRsvp, canInvite } from '../components/Events/rsvp.js';
 
-// Fix default leaflet icon
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({ iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png', iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png', shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png' });
 
 const createUserIcon = (avatarUrl, color = '#6366f1') =>
   L.divIcon({
@@ -88,6 +89,44 @@ function LocationSharingBar({ status, onChange, saving }) {
   );
 }
 
+// The tapped event, with "I'm going", "Invite friends" and which friends are going.
+function SelectedEventCard({ event, user, onRSVP, onClose }) {
+  const [inviting, setInviting] = useState(false);
+  const going = event.myStatus === 'going';
+  return (
+    <div className="card p-4" data-testid="selected-event">
+      <div className="flex items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <p className="font-bold truncate">{event.title}</p>
+          <p className="text-xs text-gray-500 truncate">
+            {format(new Date(event.startDate), 'h:mm a')} · {event.location?.venue || event.location?.address}
+          </p>
+          <p className="text-xs text-gray-500 mt-0.5">{event.goingCount ?? 0} going</p>
+        </div>
+        <button onClick={onClose} aria-label="Close event"><X className="w-4 h-4 text-gray-400" /></button>
+      </div>
+      <FriendsGoing friends={event.friendsGoing} className="mt-2" />
+      <div className="flex gap-2 mt-3">
+        <button
+          onClick={() => onRSVP(event, going ? 'not_going' : 'going')}
+          className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all ${going ? 'bg-primary-500 text-white' : 'bg-primary-50 text-primary-600 hover:bg-primary-100 dark:bg-primary-900/20'}`}
+        >
+          {going ? "✓ I'm going" : "I'm going"}
+        </button>
+        {canInvite(event, user) && (
+          <button
+            onClick={() => setInviting(true)}
+            className="flex-1 py-2 rounded-xl text-sm font-semibold bg-gray-100 dark:bg-gray-700 text-gray-600 hover:bg-gray-200"
+          >
+            Invite friends
+          </button>
+        )}
+      </div>
+      {inviting && <InviteFriendsModal event={event} onClose={() => setInviting(false)} />}
+    </div>
+  );
+}
+
 export default function MapPage() {
   const { user } = useSelector((s) => s.auth);
   const [friendLocations, setFriendLocations] = useState([]);
@@ -144,6 +183,18 @@ export default function MapPage() {
     }
     return () => clearTimeout(fallbackTimer);
   }, []);
+
+  const rsvp = async (event, status) => {
+    try {
+      await api.post(`/events/${event._id}/attend`, { status });
+      const change = (e) => (e._id === event._id ? applyRsvp(e, status === 'not_going' ? null : status, user) : e);
+      setEvents((prev) => prev.map(change));
+      setSelectedEvent((prev) => (prev ? change(prev) : prev));
+      if (status === 'going') toast.success("You're going! 🎉");
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not RSVP');
+    }
+  };
 
   const changeSharing = async (change) => {
     setSavingSharing(true);
@@ -228,7 +279,7 @@ export default function MapPage() {
           {selectedTab === 'events' && events.map((event) => {
             const [lng, lat] = event.location?.coordinates || [0, 0];
             if (!lat || !lng) return null;
-            const goingCount = event.attendees?.filter((a) => a.status === 'going').length || 0;
+            const goingCount = event.goingCount ?? 0;
             return (
               <React.Fragment key={event._id}>
                 <Marker position={[lat, lng]} icon={createEventIcon(goingCount)} eventHandlers={{ click: () => setSelectedEvent(event) }}>
@@ -248,11 +299,15 @@ export default function MapPage() {
         </MapContainer>
       </div>
 
+      {selectedTab === 'events' && selectedEvent && (
+        <SelectedEventCard event={selectedEvent} user={user} onRSVP={rsvp} onClose={() => setSelectedEvent(null)} />
+      )}
+
       {/* Event list */}
       {selectedTab === 'events' && events.length > 0 && (
         <div className="max-h-48 overflow-y-auto space-y-2">
           {events.map((event) => {
-            const goingCount = event.attendees?.filter((a) => a.status === 'going').length || 0;
+            const goingCount = event.goingCount ?? 0;
             return (
               <div key={event._id} className="card p-3 flex items-center gap-3 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors" onClick={() => setSelectedEvent(event)}>
                 {event.coverImage ? (
@@ -263,6 +318,9 @@ export default function MapPage() {
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-sm truncate">{event.title}</p>
                   <p className="text-xs text-gray-500">{format(new Date(event.startDate), 'h:mm a')} · {event.location?.venue || event.location?.address}</p>
+                  {event.friendsGoing?.length > 0 && (
+                    <p className="text-xs font-medium text-green-600">{event.friendsGoing.length} friend{event.friendsGoing.length > 1 ? 's' : ''} going</p>
+                  )}
                 </div>
                 <div className="text-right flex-shrink-0">
                   <p className="text-sm font-bold text-primary-600">{goingCount}</p>

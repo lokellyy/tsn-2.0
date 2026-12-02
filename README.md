@@ -8,8 +8,9 @@ Nexus combines a live social map (where your friends are and which events are ha
 
 - **Social map**: friends and tonight's events on a live map, with "going" counts (Leaflet + browser location)
 - **Location privacy**: sharing is off by default. Choose who sees you (off, friends, everyone) and how precisely (exact, or rounded to about 500 m). The server enforces this, never sends your exact spot when you pick approximate, and drops shared locations 4 hours after your last update.
+- **Tonight**: tap an event on the map, say "I'm going", and invite friends in one step. Event cards show which of your friends are going, and Match shows "you're both going to X"
 - **Match**: a short questionnaire plus shared interests and values produce a 0 to 100 compatibility score; swipe through candidates
-- **Events**: create events, RSVP, and see who is going
+- **Events**: create events (tap the map to place them), RSVP, accept invites from friends. Everyone sees how many people are going; you only see the names of your own friends
 - **Feed**: posts, hashtags, likes, comments, and suggested people to follow
 - **Stories and reels**
 - **Messaging**: real-time chat, plus voice and video calls (Socket.io)
@@ -76,7 +77,7 @@ npm run test:backend     # API tests (Vitest + Supertest + in-memory MongoDB)
 npm run test:frontend    # UI tests (Vitest + Testing Library)
 ```
 
-What is covered: sign up, log in and token refresh; match scoring and swiping; tonight's events and RSVPs; nearby users; and smoke tests for the Map and Match pages.
+What is covered: sign up, log in and token refresh; match scoring and swiping; tonight's events, RSVPs, invites and who can see attendees; nearby users and location privacy; and smoke tests for the Map, Match and Events pages.
 
 The backend tests start their own in-memory MongoDB, so Docker does not need to be running. The first run downloads a MongoDB binary (about 100 MB).
 
@@ -106,7 +107,6 @@ docker-compose.yml
 ## Roadmap
 
 - Smarter matching that learns from who you actually meet, not just questionnaire answers
-- "Plans" for tonight: invite friends to an event in one tap
 - Continuous integration
 - Deploy (frontend on Vercel, API on Render or Railway, MongoDB Atlas)
 

@@ -172,6 +172,13 @@ function CandidateCard({ candidate, onSwipe, swiped }) {
 
         {candidate.compatibilityScore > 0 && <CompatibilityBar score={candidate.compatibilityScore} />}
 
+        {candidate.sharedEvents?.length > 0 && (
+          <p className="text-xs font-medium text-green-600 dark:text-green-400 mt-2 truncate" data-testid="shared-events">
+            🎉 You're both going to {candidate.sharedEvents[0].title}
+            {candidate.sharedEvents.length > 1 ? ` and ${candidate.sharedEvents.length - 1} more` : ''}
+          </p>
+        )}
+
         {candidate.sharedInterests?.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mb-3 mt-2">
             {candidate.sharedInterests.slice(0, 4).map((i) => (

@@ -13,7 +13,7 @@ const questions = [
 ];
 
 const candidates = [
-  { _id: 'c1', username: 'taylor', displayName: 'Taylor Blake', compatibilityScore: 82, sharedInterests: ['Music'], sharedValues: [], matchingProfile: { interests: ['Music'] } },
+  { _id: 'c1', username: 'taylor', displayName: 'Taylor Blake', compatibilityScore: 82, sharedInterests: ['Music'], sharedValues: [], sharedEvents: [{ _id: 'e1', title: 'Rooftop Party' }], matchingProfile: { interests: ['Music'] } },
   { _id: 'c2', username: 'casey', displayName: 'Casey Kim', compatibilityScore: 35, sharedInterests: [], sharedValues: [], matchingProfile: { interests: [] } },
 ];
 
@@ -53,6 +53,8 @@ describe('Match page', () => {
     expect(await screen.findByText('Taylor Blake')).toBeInTheDocument();
     expect(screen.getByText('Casey Kim')).toBeInTheDocument();
     expect(screen.getByText('2 people to explore')).toBeInTheDocument();
+    expect(screen.getByText(/You're both going to Rooftop Party/)).toBeInTheDocument();
+    expect(screen.getAllByTestId('shared-events')).toHaveLength(1);
     expect(api.get).toHaveBeenCalledWith('/matches/candidates?type=romantic');
   });
 

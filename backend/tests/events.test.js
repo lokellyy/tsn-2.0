@@ -41,7 +41,7 @@ describe('GET /api/events/tonight', () => {
     expect(res.body.events.map((e) => e.title)).toEqual(['Near']);
   });
 
-  it('includes attendees with public profile fields only', async () => {
+  it('shows the host with public profile fields only', async () => {
     const { user } = await createUser({ displayName: 'Host' });
     await makeEvent(user._id, { attendees: [{ user: user._id, status: 'going' }] });
 
@@ -49,6 +49,7 @@ describe('GET /api/events/tonight', () => {
     const attendee = res.body.events[0].attendees[0].user;
     expect(attendee.displayName).toBe('Host');
     expect(attendee.email).toBeUndefined();
+    expect(res.body.events[0].goingCount).toBe(1);
   });
 });
 

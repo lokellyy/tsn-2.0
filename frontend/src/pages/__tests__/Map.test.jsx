@@ -5,6 +5,7 @@ import MapPage from '../Map.jsx';
 import api from '../../services/api.js';
 
 vi.mock('react-leaflet', () => import('../../test/leafletMock.jsx'));
+vi.mock('react-toastify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../services/api.js', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 
 const tonight = new Date();
@@ -16,7 +17,11 @@ const events = [
     title: 'Rooftop Party',
     startDate: tonight.toISOString(),
     location: { coordinates: [-73.98, 40.74], venue: 'Sky Lounge' },
-    attendees: [{ user: { _id: 'u1' }, status: 'going' }, { user: { _id: 'u2' }, status: 'going' }, { user: { _id: 'u3' }, status: 'interested' }],
+    attendees: [{ user: { _id: 'u1', displayName: 'Jordan Wu' }, status: 'going' }],
+    goingCount: 2,
+    interestedCount: 1,
+    myStatus: null,
+    friendsGoing: [{ _id: 'u1', displayName: 'Jordan Wu' }],
   },
 ];
 
@@ -132,5 +137,28 @@ describe('Map page', () => {
     renderPage(<MapPage />);
     fireEvent.click(await screen.findByRole('button', { name: /Tonight's Events/ }));
     expect(api.get).toHaveBeenCalledWith('/events/tonight');
+  });
+
+  it("lets me tap an event, say I'm going, and invite friends", async () => {
+    mockGeolocation();
+    mockApi();
+    api.post.mockResolvedValue({ data: { status: 'going', attendeeCount: 3 } });
+    renderPage(<MapPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Tonight's Events/ }));
+    expect(screen.getByText('1 friend going')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByText('Rooftop Party').at(-1));
+
+    const card = await screen.findByTestId('selected-event');
+    expect(within(card).getByText('Jordan Wu is going')).toBeInTheDocument();
+    expect(within(card).queryByText('Invite friends')).not.toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole('button', { name: "I'm going" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/events/e1/attend', { status: 'going' }));
+    expect(await within(card).findByText('3 going')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: "✓ I'm going" })).toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Invite friends' }));
+    expect(await screen.findByRole('dialog', { name: 'Invite friends' })).toBeInTheDocument();
   });
 });
