@@ -107,6 +107,44 @@ What is covered: sign up, log in and token refresh; match scoring and swiping; t
 
 The backend tests start their own in-memory MongoDB, so Docker does not need to be running. The first run downloads a MongoDB binary (about 100 MB).
 
+## Deploy
+
+The plan: MongoDB on **Atlas** (free), the API on **Render** (free), the frontend on **Vercel** (free). The API needs a host that keeps WebSocket connections open for chat and live updates, so serverless functions will not work for it.
+
+### 1. Database: MongoDB Atlas
+
+1. Create a free **M0** cluster at [cloud.mongodb.com](https://cloud.mongodb.com).
+2. Under **Database Access**, add a database user with a long random password.
+3. Under **Network Access**, allow `0.0.0.0/0`. Render's free tier has no fixed outbound IP, so the password is what protects the database.
+4. Click **Connect > Drivers** and copy the connection string. Put the password in and add the database name before the `?`, for example:
+   `mongodb+srv://nexus:<password>@cluster0.abcde.mongodb.net/socialapp?retryWrites=true&w=majority`
+
+To load demo data into Atlas, run `MONGO_URI="<that string>" node backend/seed-safe.js` from your machine.
+
+### 2. API: Render
+
+1. Push the repo to GitHub.
+2. In Render, choose **New > Blueprint** and pick the repo. It reads `render.yaml` and creates the `nexus-api` web service (root folder `backend`, health check `/api/health`). It also generates `JWT_SECRET` and `JWT_REFRESH_SECRET` for you.
+3. When asked, set:
+   - `MONGO_URI`: the Atlas connection string
+   - `CLIENT_URL`: your Vercel URL (add it after step 3; several URLs can be separated by commas)
+4. Deploy, then open `https://<your-service>.onrender.com/api/health`. It should say `ok`.
+
+Free Render services go to sleep after about 15 minutes without traffic, so the first request after a break takes 30 to 50 seconds.
+
+### 3. Frontend: Vercel
+
+1. In Vercel, import the repo and set the **Root Directory** to `frontend`. Vercel detects Vite.
+2. Add the environment variable `VITE_API_URL` = `https://<your-service>.onrender.com` (no trailing slash).
+3. Deploy. `frontend/vercel.json` sends every page route to the app, so links like `/map` work on refresh.
+4. Copy the Vercel URL into `CLIENT_URL` on Render and redeploy the API so it accepts requests from the site.
+
+### Things to know
+
+- **Uploads are not permanent yet.** Photos and videos are saved to the API server's disk, and Render wipes that disk on every deploy. For now, attach a persistent disk to the service (a paid Render feature) mounted at `/opt/render/project/src/backend/uploads`, or accept that uploads reset. Moving uploads to cloud storage is on the roadmap.
+- **Secrets:** the API will not start in production without strong JWT secrets. Never commit `.env` files.
+- **Redis** is in `docker-compose.yml` but the code does not use it yet, so production does not need it.
+
 ## Project layout
 
 ```
@@ -128,13 +166,15 @@ frontend/
     store/       Redux slices
     services/    API and socket clients
 docker-compose.yml
+render.yaml      Render blueprint for the API
+.github/         CI workflow
 ```
 
 ## Roadmap
 
 - Matching that learns from who you actually meet and message
-- Deploy (frontend on Vercel, API on Render or Railway, MongoDB Atlas)
+- Store uploads in cloud storage so they survive deploys
 
 ## Status
 
-Early prototype. The core features work locally with demo data.
+Early prototype. The core features work locally with demo data, the Map, Match and Events flows have tests, and CI runs on every push. Deploy steps are above.

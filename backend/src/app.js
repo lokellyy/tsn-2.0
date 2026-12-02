@@ -28,11 +28,18 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
 const app = express();
+
+// Behind a host's proxy (Render, Railway), trust the first hop so req.protocol
+// is https for upload URLs and rate limiting sees the real client IP.
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+
+// CLIENT_URL may list several origins, separated by commas.
+const clientOrigins = (process.env.CLIENT_URL || 'http://localhost:3000').split(',').map((o) => o.trim()).filter(Boolean);
 const server = http.createServer(app);
 
 const io = new Server(server, {
   cors: {
-    origin: process.env.CLIENT_URL || 'http://localhost:3000',
+    origin: clientOrigins,
     methods: ['GET', 'POST'],
     credentials: true,
   },
@@ -47,7 +54,7 @@ app.set('io', io);
 // Security middleware
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:3000',
+  origin: clientOrigins,
   credentials: true,
 }));
 

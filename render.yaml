@@ -1,0 +1,21 @@
+# Render blueprint for the Nexus API. See "Deploy" in README.md.
+services:
+  - type: web
+    name: nexus-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: MONGO_URI
+        sync: false # paste your MongoDB Atlas connection string
+      - key: CLIENT_URL
+        sync: false # your Vercel URL, e.g. https://nexus.vercel.app

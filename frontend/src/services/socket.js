@@ -2,13 +2,14 @@ import { io } from 'socket.io-client';
 import { store } from '../store/index.js';
 import { addMessage, setTyping, setUserOnline, setUserOffline, setIncomingCall, clearCall, updateMessageReactions, deleteMessage, markSnapViewed } from '../store/slices/messagingSlice.js';
 import { addNotification } from '../store/slices/notificationSlice.js';
+import { API_URL } from './config.js';
 
 let socket = null;
 
 export const connectSocket = (token) => {
   if (socket?.connected) return socket;
 
-  socket = io('/', {
+  socket = io(API_URL || '/', {
     auth: { token },
     transports: ['websocket', 'polling'],
     reconnectionAttempts: 5,

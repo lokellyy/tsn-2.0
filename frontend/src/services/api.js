@@ -1,11 +1,12 @@
 import axios from 'axios';
 import { setToken, logout } from '../store/slices/authSlice.js';
+import { API_URL } from './config.js';
 
 let _store;
 export const injectStore = (store) => { _store = store; };
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: `${API_URL}/api`,
   timeout: 30000,
 });
 
@@ -26,7 +27,7 @@ api.interceptors.response.use(
       try {
         const { refreshToken } = _store.getState().auth;
         if (!refreshToken) throw new Error('No refresh token');
-        const res = await axios.post('/api/auth/refresh', { refreshToken });
+        const res = await axios.post(`${API_URL}/api/auth/refresh`, { refreshToken });
         _store.dispatch(setToken(res.data.accessToken));
         original.headers.Authorization = `Bearer ${res.data.accessToken}`;
         return api(original);
