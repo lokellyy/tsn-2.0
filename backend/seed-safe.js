@@ -58,7 +58,9 @@ for (const data of usersData) {
   if (existing) {
     insertedUsers[data.username] = existing;
   } else {
-    const user = await User.create({ ...data, password: pw, isVerified: true });
+    // insertMany skips the model's save hook. `pw` is already hashed, and
+    // User.create would hash it a second time so nobody could log in.
+    const [user] = await User.insertMany([{ ...data, password: pw, isVerified: true }]);
     insertedUsers[data.username] = user;
     created++;
   }

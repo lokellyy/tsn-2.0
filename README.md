@@ -64,7 +64,7 @@ npm run dev
 
 Frontend: http://localhost:3000 · API: http://localhost:5000
 
-Demo login: `demo` / `password123`.
+Demo login: `demo` (or `demo@tsn.example`) / `password123`. Every seeded demo user has the same password.
 
 Demo users' map locations expire after 4 hours, like real ones. Run `node backend/seed-safe.js` again to bring them back.
 
