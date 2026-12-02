@@ -67,4 +67,16 @@ describe('auth', () => {
     const reused = await request(app).post('/api/auth/refresh').send({ refreshToken: first });
     expect(reused.status).toBe(401);
   });
+
+  it('rejects refresh tokens that were logged out or are not tokens at all', async () => {
+    const reg = await request(app).post('/api/auth/register').send(newUser);
+    await request(app).post('/api/auth/logout').send({ refreshToken: reg.body.refreshToken });
+    const afterLogout = await request(app).post('/api/auth/refresh').send({ refreshToken: reg.body.refreshToken });
+    expect(afterLogout.status).toBe(401);
+
+    for (const refreshToken of ['garbage', undefined]) {
+      const res = await request(app).post('/api/auth/refresh').send({ refreshToken });
+      expect(res.status).toBe(401);
+    }
+  });
 });

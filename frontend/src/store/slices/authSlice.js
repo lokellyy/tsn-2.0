@@ -30,18 +30,32 @@ export const register = createAsyncThunk('auth/register', async (data, { rejectW
   }
 });
 
-export const logout = createAsyncThunk('auth/logout', async (_, { getState }) => {
+// Clears the session locally first, then tells the server (best effort).
+export const logout = createAsyncThunk('auth/logout', async (_, { getState, dispatch }) => {
   const { refreshToken } = getState().auth;
+  dispatch(authSlice.actions.sessionExpired());
   try {
-    await api.post('/auth/logout', { refreshToken });
+    await api.post('/auth/logout', { refreshToken }, { _skipAuthRefresh: true });
   } catch {}
 });
+
+const clearSession = (state) => {
+  state.user = null;
+  state.token = null;
+  state.refreshToken = null;
+  state.loading = false;
+};
 
 const authSlice = createSlice({
   name: 'auth',
   initialState: { user: null, token: null, refreshToken: null, loading: false, error: null },
   reducers: {
     setToken: (state, action) => { state.token = action.payload; },
+    tokensRefreshed: (state, action) => {
+      state.token = action.payload.accessToken;
+      if (action.payload.refreshToken) state.refreshToken = action.payload.refreshToken;
+    },
+    sessionExpired: clearSession,
     updateUser: (state, action) => { state.user = { ...state.user, ...action.payload }; },
     clearError: (state) => { state.error = null; },
   },
@@ -66,9 +80,9 @@ const authSlice = createSlice({
         state.user = action.payload.user;
       })
       .addCase(register.rejected, (state, action) => { state.loading = false; state.error = action.payload; })
-      .addCase(logout.fulfilled, (state) => { state.user = null; state.token = null; state.refreshToken = null; });
+      .addCase(logout.fulfilled, clearSession);
   },
 });
 
-export const { setToken, updateUser, clearError } = authSlice.actions;
+export const { setToken, tokensRefreshed, sessionExpired, updateUser, clearError } = authSlice.actions;
 export default authSlice.reducer;
