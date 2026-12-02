@@ -48,20 +48,46 @@ npm run dev
 
 Frontend: http://localhost:3000 · API: http://localhost:5000
 
+Demo login: `demo` / `password123`.
+
 To run everything in Docker instead: `docker-compose up -d`.
 
 `demo.html` is a single-file clickable preview of the design that opens without a backend.
+
+### If a port is already taken
+
+On macOS, AirPlay Receiver often uses port 5000. Run the API on another port and point the frontend at it:
+
+```bash
+PORT=5001 npm run dev:backend
+API_URL=http://localhost:5001 npm run dev:frontend
+```
+
+Docker ports can be moved the same way, for example `MONGO_PORT=27018 docker-compose up -d mongo`. If you do that, change the port in `MONGO_URI` in `backend/.env` to match.
+
+## Tests
+
+```bash
+npm test                 # backend, then frontend
+npm run test:backend     # API tests (Vitest + Supertest + in-memory MongoDB)
+npm run test:frontend    # UI tests (Vitest + Testing Library)
+```
+
+The backend tests start their own in-memory MongoDB, so Docker does not need to be running. The first run downloads a MongoDB binary (about 100 MB).
 
 ## Project layout
 
 ```
 backend/
   src/
+    app.js       Express app, routes, and Socket.io (no database connection)
+    server.js    connects to MongoDB and starts the app
     models/      Mongoose schemas (User, Post, Event, Match, ...)
     routes/      REST API (auth, posts, users, matches, events, messages, ...)
     socket/      real-time chat, presence, and calls
     middleware/  auth and uploads
   seed.js, seed-safe.js
+  tests/       API tests
 frontend/
   src/
     pages/       Home, Map, Match, Events, Messaging, Profile, ...
@@ -76,7 +102,7 @@ docker-compose.yml
 - Smarter matching that learns from who you actually meet, not just questionnaire answers
 - Privacy controls for location (ghost mode, friends-only, fuzzy location)
 - "Plans" for tonight: invite friends to an event in one tap
-- Tests and continuous integration
+- Continuous integration
 - Deploy (frontend on Vercel, API on Render or Railway, MongoDB Atlas)
 
 ## Status

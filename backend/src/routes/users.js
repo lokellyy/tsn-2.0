@@ -17,6 +17,32 @@ router.get('/me', protect, async (req, res) => {
   }
 });
 
+// GET /api/users/nearby - People sharing their location near a point
+// (declared before /:username so Express does not treat 'nearby' as a username)
+router.get('/nearby', protect, async (req, res) => {
+  try {
+    const { lng, lat, radius = 10000 } = req.query; // radius in meters
+
+    const users = await User.find({
+      _id: { $ne: req.user._id },
+      'location.shareLocation': true,
+      'privacy.locationSharing': true,
+      location: {
+        $near: {
+          $geometry: { type: 'Point', coordinates: [parseFloat(lng), parseFloat(lat)] },
+          $maxDistance: parseInt(radius),
+        },
+      },
+    })
+      .select('username displayName avatar location.coordinates location.city location.lastSeen')
+      .limit(50);
+
+    res.json({ users });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/users/:username - Public profile
 router.get('/:username', optionalAuth, async (req, res) => {
   try {
@@ -180,31 +206,6 @@ router.get('/:id/suggestions', protect, async (req, res) => {
     }
 
     res.json({ suggestions });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// GET /api/users/:id/nearby - Friends near location
-router.get('/nearby', protect, async (req, res) => {
-  try {
-    const { lng, lat, radius = 10000 } = req.query; // radius in meters
-
-    const users = await User.find({
-      _id: { $ne: req.user._id },
-      'location.shareLocation': true,
-      'privacy.locationSharing': true,
-      location: {
-        $near: {
-          $geometry: { type: 'Point', coordinates: [parseFloat(lng), parseFloat(lat)] },
-          $maxDistance: parseInt(radius),
-        },
-      },
-    })
-      .select('username displayName avatar location.city location.lastSeen')
-      .limit(50);
-
-    res.json({ users });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

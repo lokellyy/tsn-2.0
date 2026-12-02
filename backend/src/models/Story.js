@@ -39,6 +39,5 @@ const storySchema = new mongoose.Schema(
 );
 
 storySchema.index({ author: 1 });
-storySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export default mongoose.model('Story', storySchema);

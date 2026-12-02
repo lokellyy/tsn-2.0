@@ -6,6 +6,7 @@
  */
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import User from './src/models/User.js';
 import Post from './src/models/Post.js';
@@ -16,8 +17,8 @@ import Conversation from './src/models/Conversation.js';
 import Message from './src/models/Message.js';
 import Match from './src/models/Match.js';
 
-dotenv.config();
-await mongoose.connect(process.env.MONGO_URI);
+dotenv.config({ path: fileURLToPath(new URL('./.env', import.meta.url)) });
+await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/socialapp');
 console.log('Connected to MongoDB');
 
 const DEMO_USERNAMES = [
