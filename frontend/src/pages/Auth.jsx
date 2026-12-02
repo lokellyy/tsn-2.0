@@ -34,7 +34,7 @@ export default function AuthPage() {
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-2 text-white">
             <Zap className="w-8 h-8" fill="white" />
-            <span className="text-4xl font-bold tracking-tight">The Social Network 2.0</span>
+            <span className="text-4xl font-bold tracking-tight">TSN 2.0</span>
           </div>
           <p className="text-white/80 mt-2">Connect, share, and match — all in one place</p>
         </div>

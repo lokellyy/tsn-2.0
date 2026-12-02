@@ -1,8 +1,8 @@
-# Nexus
+# TSN 2.0
 
 An all-in-one social app built around one question: **who is going where tonight?**
 
-Nexus combines a live social map (where your friends are and which events are happening nearby) with personalized matchmaking, plus the social basics people expect: a feed, stories, reels, messaging, and calls.
+TSN 2.0 combines a live social map (where your friends are and which events are happening nearby) with personalized matchmaking, plus the social basics people expect: a feed, stories, reels, messaging, and calls.
 
 ## Features
 
@@ -117,14 +117,14 @@ The plan: MongoDB on **Atlas** (free), the API on **Render** (free), the fronten
 2. Under **Database Access**, add a database user with a long random password.
 3. Under **Network Access**, allow `0.0.0.0/0`. Render's free tier has no fixed outbound IP, so the password is what protects the database.
 4. Click **Connect > Drivers** and copy the connection string. Put the password in and add the database name before the `?`, for example:
-   `mongodb+srv://nexus:<password>@cluster0.abcde.mongodb.net/socialapp?retryWrites=true&w=majority`
+   `mongodb+srv://tsn:<password>@cluster0.abcde.mongodb.net/tsn?retryWrites=true&w=majority`
 
 To load demo data into Atlas, run `MONGO_URI="<that string>" node backend/seed-safe.js` from your machine.
 
 ### 2. API: Render
 
 1. Push the repo to GitHub.
-2. In Render, choose **New > Blueprint** and pick the repo. It reads `render.yaml` and creates the `nexus-api` web service (root folder `backend`, health check `/api/health`). It also generates `JWT_SECRET` and `JWT_REFRESH_SECRET` for you.
+2. In Render, choose **New > Blueprint** and pick the repo. It reads `render.yaml` and creates the `tsn-api` web service (root folder `backend`, health check `/api/health`). It also generates `JWT_SECRET` and `JWT_REFRESH_SECRET` for you.
 3. When asked, set:
    - `MONGO_URI`: the Atlas connection string
    - `CLIENT_URL`: your Vercel URL (add it after step 3; several URLs can be separated by commas)

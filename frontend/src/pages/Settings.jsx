@@ -293,7 +293,7 @@ export default function Settings() {
         <SettingRow icon={LogOut} label="Sign Out" onClick={handleLogout} danger />
       </Section>
 
-      <p className="text-center text-xs text-gray-400 mt-6 mb-8">The Social Network 2.0 · v1.0.0</p>
+      <p className="text-center text-xs text-gray-400 mt-6 mb-8">TSN 2.0 · v1.0.0</p>
     </div>
   );
 }

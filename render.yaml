@@ -1,7 +1,7 @@
-# Render blueprint for the Nexus API. See "Deploy" in README.md.
+# Render blueprint for the TSN 2.0 API. See "Deploy" in README.md.
 services:
   - type: web
-    name: nexus-api
+    name: tsn-api
     runtime: node
     plan: free
     rootDir: backend
@@ -18,4 +18,4 @@ services:
       - key: MONGO_URI
         sync: false # paste your MongoDB Atlas connection string
       - key: CLIENT_URL
-        sync: false # your Vercel URL, e.g. https://nexus.vercel.app
+        sync: false # your Vercel URL, e.g. https://tsn.vercel.app

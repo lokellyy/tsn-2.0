@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Nexus</title>
+<title>TSN 2.0</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
   tailwind.config = {
@@ -29,7 +29,7 @@
   <aside class="hidden md:flex flex-col fixed left-0 top-0 h-full w-60 bg-white border-r border-gray-100 z-20 py-6 px-4">
     <div class="flex items-center gap-2 px-2 mb-8">
       <svg class="w-7 h-7 text-primary-500" fill="#6366f1" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-      <span class="text-2xl font-black text-primary-500">Nexus</span>
+      <span class="text-2xl font-black text-primary-500">TSN 2.0</span>
     </div>
     <nav class="flex-1 space-y-1" id="sidebar-nav"></nav>
     <div class="pt-4 border-t border-gray-100">
@@ -46,7 +46,7 @@
     <header class="md:hidden sticky top-0 z-10 bg-white/90 backdrop-blur border-b border-gray-100 px-4 py-3 flex items-center justify-between">
       <div class="flex items-center gap-1.5">
         <svg class="w-6 h-6 text-primary-500" fill="#6366f1" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-        <span class="text-xl font-black text-primary-500">Nexus</span>
+        <span class="text-xl font-black text-primary-500">TSN 2.0</span>
       </div>
       <img src="https://i.pravatar.cc/150?img=3" class="w-8 h-8 rounded-full cursor-pointer" onclick="showPage('profile')" />
     </header>
@@ -465,7 +465,7 @@ settings: () => `
     <h1 class="text-2xl font-black mb-6">Settings</h1>
     ${[
       ['Appearance', [['🌙 Dark Mode','Toggle dark mode',()=>'toggleDark()'],['🔔 Notifications','Manage alerts',()=>'alert(\'Notifications\')'],['🔒 Privacy','Control your data',()=>'alert(\'Privacy settings\')']]],
-      ['Account', [['🔑 Change Password','Update your password',()=>'alert(\'Change password\')'],['📥 Download Data','Export your data',()=>'alert(\'Download data\')'],['🚪 Sign Out','Log out of Nexus',()=>'alert(\'Signed out!\')']]]
+      ['Account', [['🔑 Change Password','Update your password',()=>'alert(\'Change password\')'],['📥 Download Data','Export your data',()=>'alert(\'Download data\')'],['🚪 Sign Out','Log out of TSN 2.0',()=>'alert(\'Signed out!\')']]]
     ].map(([section, rows]) => `
       <div class="bg-white rounded-2xl border border-gray-100 p-4 mb-4">
         <p class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">${section}</p>
@@ -478,7 +478,7 @@ settings: () => `
             ${icon('M9 5l7 7-7 7','w-4 h-4 text-gray-300')}
           </button>`).join('')}
       </div>`).join('')}
-    <p class="text-center text-xs text-gray-400 mt-6 mb-8">Nexus v1.0.0 · All-in-One Social Platform</p>
+    <p class="text-center text-xs text-gray-400 mt-6 mb-8">TSN 2.0 v1.0.0 · All-in-One Social Platform</p>
   </div>
 `,
 
