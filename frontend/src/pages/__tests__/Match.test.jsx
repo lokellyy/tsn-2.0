@@ -13,7 +13,7 @@ const questions = [
 ];
 
 const candidates = [
-  { _id: 'c1', username: 'taylor', displayName: 'Taylor Blake', compatibilityScore: 82, sharedInterests: ['Music'], sharedValues: [], sharedEvents: [{ _id: 'e1', title: 'Rooftop Party' }], matchingProfile: { interests: ['Music'] } },
+  { _id: 'c1', username: 'taylor', displayName: 'Taylor Blake', compatibilityScore: 82, sharedInterests: ['Music'], sharedValues: [], sharedEvents: [{ _id: 'e1', title: 'Rooftop Party' }], reasons: ['Both going to Rooftop Party', '2 mutual friends', 'Both into Music'], breakdown: [{ key: 'events', label: 'Events', points: 10, max: 15, detail: 'Both going to Rooftop Party' }, { key: 'friends', label: 'Mutual friends', points: 4, max: 10, detail: '2 mutual friends' }], matchingProfile: { interests: ['Music'] } },
   { _id: 'c2', username: 'casey', displayName: 'Casey Kim', compatibilityScore: 35, sharedInterests: [], sharedValues: [], matchingProfile: { interests: [] } },
 ];
 
@@ -63,5 +63,20 @@ describe('Match page', () => {
     await screen.findByText('Taylor Blake');
     fireEvent.click(screen.getByRole('button', { name: /Friends/ }));
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/matches/candidates?type=friendship'));
+  });
+
+  it('shows why two people matched, with a breakdown on tap', async () => {
+    renderPage(<Match />, { user: { _id: 'me', matchingProfile: { questionnaireDone: true } } });
+    await screen.findByText('Taylor Blake');
+    const reasons = screen.getByTestId('match-reasons');
+    expect(reasons).toHaveTextContent('2 mutual friends');
+    expect(reasons).toHaveTextContent('Both into Music');
+    expect(reasons).not.toHaveTextContent('Rooftop Party'); // shown on its own line instead
+
+    fireEvent.click(screen.getByRole('button', { name: /82% compatible, show why/ }));
+    const breakdown = screen.getByTestId('score-breakdown');
+    expect(breakdown).toHaveTextContent('Events');
+    expect(breakdown).toHaveTextContent('10/15');
+    expect(breakdown).toHaveTextContent('4/10');
   });
 });

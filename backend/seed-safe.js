@@ -17,6 +17,7 @@ import Conversation from './src/models/Conversation.js';
 import Message from './src/models/Message.js';
 import Match from './src/models/Match.js';
 import { locationUpdate, LOCATION_TTL_HOURS } from './src/services/location.js';
+import { QUESTIONNAIRE } from './src/services/matching.js';
 
 dotenv.config({ path: fileURLToPath(new URL('./.env', import.meta.url)) });
 await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/socialapp');
@@ -66,6 +67,15 @@ console.log(`Demo users: ${created} created, ${usersData.length - created} alrea
 
 const [demo, jordan, taylor, mia, marcos, zora, jamie, casey, luke, ella, sam, alex, riley, dev, noah, priya] =
   DEMO_USERNAMES.map((u) => insertedUsers[u]);
+
+// ── 1b. Questionnaire answers for demo users (fixed per user, so re-runs match) ──
+for (const [i, username] of DEMO_USERNAMES.entries()) {
+  if (username === 'demo') continue; // leave the demo account's quiz for you to take
+  const answers = Object.fromEntries(
+    QUESTIONNAIRE.map((q, qi) => [q.id, q.options[(i * 7 + qi * 3 + (i % 3) * qi) % q.options.length]])
+  );
+  await User.updateOne({ username }, { 'matchingProfile.questionnaireAnswers': answers });
+}
 
 // ── 2. Set up follow/friend graph between demo users (idempotent) ────────────
 const demoFollows = [

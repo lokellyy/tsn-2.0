@@ -105,18 +105,41 @@ function ScoreBadge({ score }) {
   );
 }
 
-function CompatibilityBar({ score }) {
+// Score bar. When a breakdown is given, tapping it shows the points per signal.
+function CompatibilityBar({ score, breakdown }) {
+  const [open, setOpen] = useState(false);
   const color = score >= 70 ? 'bg-green-500' : score >= 40 ? 'bg-yellow-400' : 'bg-gray-400';
   const label = score >= 70 ? 'Great match' : score >= 40 ? 'Good match' : 'Some overlap';
+  const canOpen = breakdown?.length > 0;
   return (
     <div className="mt-3 mb-1">
-      <div className="flex justify-between items-center mb-1">
-        <span className="text-xs text-gray-500 font-medium">{label}</span>
-        <span className="text-xs font-black text-gray-700 dark:text-gray-200">{score}% compatible</span>
-      </div>
-      <div className="h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
-        <div className={`h-full ${color} rounded-full transition-all duration-700`} style={{ width: `${score}%` }} />
-      </div>
+      <button
+        type="button"
+        onClick={() => canOpen && setOpen(!open)}
+        className={`w-full text-left ${canOpen ? 'cursor-pointer' : 'cursor-default'}`}
+        aria-expanded={canOpen ? open : undefined}
+        aria-label={canOpen ? `${score}% compatible, show why` : undefined}
+      >
+        <div className="flex justify-between items-center mb-1">
+          <span className="text-xs text-gray-500 font-medium">{label}{canOpen ? (open ? ' · hide' : ' · why?') : ''}</span>
+          <span className="text-xs font-black text-gray-700 dark:text-gray-200">{score}% compatible</span>
+        </div>
+        <div className="h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
+          <div className={`h-full ${color} rounded-full transition-all duration-700`} style={{ width: `${score}%` }} />
+        </div>
+      </button>
+      {open && (
+        <ul className="mt-2 space-y-1" data-testid="score-breakdown">
+          {breakdown.map((b) => (
+            <li key={b.key} className="flex items-center justify-between text-xs">
+              <span className="text-gray-500 truncate">
+                <span className="font-semibold text-gray-700 dark:text-gray-200">{b.label}</span> · {b.detail}
+              </span>
+              <span className="font-semibold text-gray-700 dark:text-gray-200 flex-shrink-0 ml-2">{Math.round(b.points)}/{Math.round(b.max)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -170,7 +193,7 @@ function CandidateCard({ candidate, onSwipe, swiped }) {
           <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 leading-relaxed mb-3">{candidate.bio}</p>
         )}
 
-        {candidate.compatibilityScore > 0 && <CompatibilityBar score={candidate.compatibilityScore} />}
+        {candidate.compatibilityScore > 0 && <CompatibilityBar score={candidate.compatibilityScore} breakdown={candidate.breakdown} />}
 
         {candidate.sharedEvents?.length > 0 && (
           <p className="text-xs font-medium text-green-600 dark:text-green-400 mt-2 truncate" data-testid="shared-events">
@@ -179,15 +202,21 @@ function CandidateCard({ candidate, onSwipe, swiped }) {
           </p>
         )}
 
-        {candidate.sharedInterests?.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 mb-3 mt-2">
-            {candidate.sharedInterests.slice(0, 4).map((i) => (
-              <span key={i} className="bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400 text-xs px-2 py-0.5 rounded-full font-medium">
-                {i}
-              </span>
-            ))}
-          </div>
-        )}
+        {/* Why you matched (the shared event already has its own line above) */}
+        {(() => {
+          const chips = (candidate.reasons || []).filter((r) => !r.startsWith('Both going to'));
+          return chips.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5 mb-3 mt-2" data-testid="match-reasons">
+              {chips.map((r) => (
+                <span key={r} className="bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400 text-xs px-2 py-0.5 rounded-full font-medium">
+                  {r}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div className="mb-3" />
+          );
+        })()}
 
         <div className="flex gap-2">
           <motion.button

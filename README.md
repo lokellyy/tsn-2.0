@@ -9,12 +9,25 @@ Nexus combines a live social map (where your friends are and which events are ha
 - **Social map**: friends and tonight's events on a live map, with "going" counts (Leaflet + browser location)
 - **Location privacy**: sharing is off by default. Choose who sees you (off, friends, everyone) and how precisely (exact, or rounded to about 500 m). The server enforces this, never sends your exact spot when you pick approximate, and drops shared locations 4 hours after your last update.
 - **Tonight**: tap an event on the map, say "I'm going", and invite friends in one step. Event cards show which of your friends are going, and Match shows "you're both going to X"
-- **Match**: a short questionnaire plus shared interests and values produce a 0 to 100 compatibility score; swipe through candidates
+- **Match**: a 0 to 100 score built from six signals, each shown on the card so you can see why two people matched. Tap the score for the full breakdown
 - **Events**: create events (tap the map to place them), RSVP, accept invites from friends. Everyone sees how many people are going; you only see the names of your own friends
 - **Feed**: posts, hashtags, likes, comments, and suggested people to follow
 - **Stories and reels**
 - **Messaging**: real-time chat, plus voice and video calls (Socket.io)
 - **Profiles**: friend requests, editing, settings, notifications, search
+
+## How matching works
+
+| Signal | Points | How it scores |
+|---|---|---|
+| Questionnaire | 40 | share of the 12 answers that are the same |
+| Interests | 20 | 4 per shared interest, up to 5 |
+| Values | 10 | 5 per shared value, up to 2 |
+| Shared events | 15 | 10 for one public event you are both going to, 15 for two or more |
+| Mutual friends | 10 | 2 per mutual friend, up to 5 |
+| Distance | 5 | 5 under 1 km, 4 under 3 km, 2 under 10 km |
+
+If neither person has answered the questionnaire, interests and values are scaled up to cover its 40 points. Distance only counts when the other person's location is already visible to you on the map and you are sharing your own. It uses their shared spot (which may be rounded to about 500 m) and is shown only as a rough band. The scoring code lives in `backend/src/services/matching.js`.
 
 ## Tech stack
 
@@ -106,7 +119,7 @@ docker-compose.yml
 
 ## Roadmap
 
-- Smarter matching that learns from who you actually meet, not just questionnaire answers
+- Matching that learns from who you actually meet and message
 - Continuous integration
 - Deploy (frontend on Vercel, API on Render or Railway, MongoDB Atlas)
 

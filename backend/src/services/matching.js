@@ -23,44 +23,94 @@ export const LOOKING_FOR_BY_TYPE = {
   professional: 'professional',
 };
 
-// Compatibility scoring (0–100)
-// • Questionnaire answers : 60 pts  (5 pts per matched answer, 12 questions)
-// • Shared interests       : 30 pts  (6 pts each, capped at 5 matches)
-// • Shared values          : 10 pts  (5 pts each, capped at 2 matches)
+// Compatibility scoring (0-100). Each signal has a fixed maximum so the score
+// is explainable: the breakdown lists points earned out of each maximum.
+export const WEIGHTS = {
+  questionnaire: 40, // share of the 12 answers that match
+  interests: 20, // 4 pts per shared interest, up to 5
+  values: 10, // 5 pts per shared value, up to 2
+  events: 15, // 10 pts for one public event you're both going to, 15 for two or more
+  friends: 10, // 2 pts per mutual friend, up to 5
+  distance: 5, // only when their spot is visible to you and you're sharing too
+};
+
+// Distance bands, nearest first: [max meters, points, label]
+const DISTANCE_BANDS = [
+  [1000, 5, 'Under 1 km away'],
+  [3000, 4, 'Under 3 km away'],
+  [10000, 2, 'Under 10 km away'],
+];
+
 // Answers are stored as a Mongoose Map; plain objects are accepted too.
 const toPlainAnswers = (answers) => (answers instanceof Map ? Object.fromEntries(answers) : answers || {});
 
-export function calcCompatibility(userA, userB) {
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * Scores userB for userA.
+ * context (all optional, computed by the route from the database):
+ *   sharedEvents:   [{ _id, title }] public events both are going to
+ *   mutualFriends:  number of mutual friends
+ *   distanceMeters: distance between their shared spots, or null when not allowed
+ * Returns { score, breakdown, reasons, sharedInterests, sharedValues }.
+ */
+export function calcCompatibility(userA, userB, context = {}) {
+  const { sharedEvents = [], mutualFriends = 0, distanceMeters = null } = context;
   const answersA = toPlainAnswers(userA.matchingProfile?.questionnaireAnswers);
   const answersB = toPlainAnswers(userB.matchingProfile?.questionnaireAnswers);
 
   const questionIds = QUESTIONNAIRE.map((q) => q.id);
   const bothAnswered = questionIds.some((id) => answersA[id] && answersB[id]);
+  const sameAnswers = questionIds.filter((id) => answersA[id] && answersA[id] === answersB[id]).length;
 
-  let questionScore = 0;
-  if (bothAnswered) {
-    const matched = questionIds.filter((id) => answersA[id] && answersA[id] === answersB[id]).length;
-    questionScore = (matched / questionIds.length) * 60;
-  }
-
-  const interestsA = userA.matchingProfile?.interests || [];
   const interestsB = userB.matchingProfile?.interests || [];
-  const sharedInterests = interestsA.filter((i) => interestsB.includes(i));
-  const interestScore = Math.min(5, sharedInterests.length) * 6;
-
-  const valuesA = userA.matchingProfile?.values || [];
+  const sharedInterests = (userA.matchingProfile?.interests || []).filter((i) => interestsB.includes(i));
   const valuesB = userB.matchingProfile?.values || [];
-  const sharedValues = valuesA.filter((v) => valuesB.includes(v));
-  const valueScore = Math.min(2, sharedValues.length) * 5;
+  const sharedValues = (userA.matchingProfile?.values || []).filter((v) => valuesB.includes(v));
 
-  // If no questionnaire data at all, redistribute weight to interests + values
-  let total;
+  let interestPoints = Math.min(5, sharedInterests.length) * 4;
+  let valuePoints = Math.min(2, sharedValues.length) * 5;
+  let interestMax = WEIGHTS.interests;
+  let valueMax = WEIGHTS.values;
+  // Without questionnaire answers, interests and values carry the questionnaire's weight too.
   if (!bothAnswered) {
-    const maxAlt = interestScore / 30 * 70 + valueScore / 10 * 30;
-    total = Math.round(maxAlt);
-  } else {
-    total = Math.round(questionScore + interestScore + valueScore);
+    const scale = (WEIGHTS.questionnaire + WEIGHTS.interests + WEIGHTS.values) / (WEIGHTS.interests + WEIGHTS.values);
+    interestPoints *= scale;
+    valuePoints *= scale;
+    interestMax *= scale;
+    valueMax *= scale;
   }
 
-  return { score: Math.min(100, total), sharedInterests, sharedValues };
+  const band = distanceMeters == null ? null : DISTANCE_BANDS.find(([max]) => distanceMeters <= max);
+
+  const breakdown = [
+    bothAnswered && {
+      key: 'questionnaire', label: 'Questionnaire', max: WEIGHTS.questionnaire,
+      points: (sameAnswers / questionIds.length) * WEIGHTS.questionnaire,
+      detail: `${sameAnswers}/${questionIds.length} same answers`,
+    },
+    { key: 'interests', label: 'Interests', max: interestMax, points: interestPoints, detail: plural(sharedInterests.length, 'shared interest') },
+    { key: 'values', label: 'Values', max: valueMax, points: valuePoints, detail: plural(sharedValues.length, 'shared value') },
+    {
+      key: 'events', label: 'Events', max: WEIGHTS.events,
+      points: sharedEvents.length >= 2 ? 15 : sharedEvents.length === 1 ? 10 : 0,
+      detail: sharedEvents.length ? `Both going to ${sharedEvents[0].title}${sharedEvents.length > 1 ? ` and ${sharedEvents.length - 1} more` : ''}` : 'No shared events',
+    },
+    { key: 'friends', label: 'Mutual friends', max: WEIGHTS.friends, points: Math.min(5, mutualFriends) * 2, detail: plural(mutualFriends, 'mutual friend') },
+    { key: 'distance', label: 'Distance', max: WEIGHTS.distance, points: band ? band[1] : 0, detail: band ? band[2] : 'Not sharing location' },
+  ]
+    .filter(Boolean)
+    .map((b) => ({ ...b, points: Math.round(b.points * 10) / 10, max: Math.round(b.max * 10) / 10 }));
+
+  const total = breakdown.reduce((sum, b) => sum + b.points, 0);
+
+  // Plain-language reasons, most "tonight" first, only for signals that scored.
+  const order = ['events', 'friends', 'questionnaire', 'interests', 'distance', 'values'];
+  const reasons = order
+    .map((key) => breakdown.find((b) => b.key === key))
+    .filter((b) => b && b.points > 0)
+    .map((b) => (b.key === 'interests' && sharedInterests.length <= 2 ? `Both into ${sharedInterests.join(' and ')}` : b.detail))
+    .slice(0, 3);
+
+  return { score: Math.min(100, Math.round(total)), breakdown, reasons, sharedInterests, sharedValues };
 }

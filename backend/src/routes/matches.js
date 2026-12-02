@@ -6,6 +6,7 @@ import Conversation from '../models/Conversation.js';
 import Notification from '../models/Notification.js';
 import Event from '../models/Event.js';
 import { startOfToday } from '../services/eventView.js';
+import { canSeeLocation, distanceMeters, locationStatus } from '../services/location.js';
 import { QUESTIONNAIRE, LOOKING_FOR_BY_TYPE, calcCompatibility } from '../services/matching.js';
 
 const router = express.Router();
@@ -47,11 +48,47 @@ router.delete('/questionnaire', protect, async (req, res) => {
   }
 });
 
+// Builds the database-backed signals for scoring each candidate against `me`:
+// shared public events (both going, from today on), mutual friends, and distance.
+// Distance is only used when the candidate's spot is visible to me under their
+// location settings and I'm sharing a fresh spot too.
+async function matchContexts(me, candidates) {
+  const myEvents = await Event.find({
+    startDate: { $gte: startOfToday() },
+    isCancelled: false,
+    visibility: 'public',
+    attendees: { $elemMatch: { user: me._id, status: 'going' } },
+  }).select('title startDate attendees');
+
+  const myFriends = new Set((me.friends || []).map(String));
+  const mySpot = locationStatus(me).sharing ? me.sharedLocation?.coordinates : null;
+
+  const contexts = new Map();
+  for (const c of candidates) {
+    const id = c._id.toString();
+    const sharedEvents = myEvents
+      .filter((e) => e.attendees.some((a) => a.status === 'going' && a.user.toString() === id))
+      .map((e) => ({ _id: e._id, title: e.title, startDate: e.startDate }));
+    const mutualFriends = (c.friends || []).filter((f) => myFriends.has(f.toString())).length;
+    const theirSpot = c.sharedLocation?.coordinates;
+    const distance = mySpot && theirSpot && canSeeLocation(c, me._id) ? distanceMeters(mySpot, theirSpot) : null;
+    contexts.set(id, { sharedEvents, mutualFriends, distanceMeters: distance });
+  }
+  return contexts;
+}
+
+// Fields needed to score someone. Private ones (friends, location, privacy) are
+// used on the server only and never sent back.
+const SCORING_FIELDS = 'matchingProfile friends blocked privacy.location location.updatedAt sharedLocation';
+// My own record also needs my exact location fields (for locationStatus).
+const SELF_FIELDS = 'matchingProfile friends blocked privacy.location location sharedLocation';
+const PUBLIC_FIELDS = ['_id', 'username', 'displayName', 'avatar', 'bio', 'dateOfBirth', 'headline'];
+
 // GET /api/matches/candidates - Get swipe candidates
 router.get('/candidates', protect, async (req, res) => {
   try {
     const { type = 'romantic' } = req.query;
-    const currentUser = await User.findById(req.user._id).select('matchingProfile friends blocked');
+    const currentUser = await User.findById(req.user._id).select(SELF_FIELDS);
 
     const swipedMatches = await Match.find({ users: req.user._id }).select('users');
     const swipedUserIds = swipedMatches.flatMap((m) => m.users.map((u) => u.toString())).filter((id) => id !== req.user._id.toString());
@@ -60,26 +97,30 @@ router.get('/candidates', protect, async (req, res) => {
 
     const candidates = await User.find({
       _id: { $nin: excluded },
+      blocked: { $ne: req.user._id },
       'matchingProfile.questionnaireDone': true,
       'matchingProfile.lookingFor': { $in: [LOOKING_FOR_BY_TYPE[type] || type, 'all'] },
     })
-      .select('username displayName avatar bio dateOfBirth headline matchingProfile location.city')
+      .select(`${PUBLIC_FIELDS.join(' ')} location.city ${SCORING_FIELDS}`)
       .limit(20);
 
-    // Public events from today on that I'm going to, to show "you're both going to X".
-    const myEvents = await Event.find({
-      startDate: { $gte: startOfToday() },
-      isCancelled: false,
-      visibility: 'public',
-      attendees: { $elemMatch: { user: req.user._id, status: 'going' } },
-    }).select('title startDate attendees');
+    const contexts = await matchContexts(currentUser, candidates);
 
     const scoredCandidates = candidates.map((candidate) => {
-      const { score, sharedInterests, sharedValues } = calcCompatibility(currentUser, candidate);
-      const sharedEvents = myEvents
-        .filter((e) => e.attendees.some((a) => a.status === 'going' && a.user.toString() === candidate.id))
-        .map((e) => ({ _id: e._id, title: e.title, startDate: e.startDate }));
-      return { ...candidate.toObject(), compatibilityScore: score, sharedInterests, sharedValues, sharedEvents };
+      const context = contexts.get(candidate.id);
+      const { score, breakdown, reasons, sharedInterests, sharedValues } = calcCompatibility(currentUser, candidate, context);
+      const pub = Object.fromEntries(PUBLIC_FIELDS.map((f) => [f, candidate[f]]));
+      return {
+        ...pub,
+        location: { city: candidate.location?.city },
+        matchingProfile: { interests: candidate.matchingProfile?.interests || [], lookingFor: candidate.matchingProfile?.lookingFor },
+        compatibilityScore: score,
+        breakdown,
+        reasons,
+        sharedInterests,
+        sharedValues,
+        sharedEvents: context.sharedEvents,
+      };
     });
 
     scoredCandidates.sort((a, b) => b.compatibilityScore - a.compatibilityScore);
@@ -124,13 +165,15 @@ router.post('/swipe', protect, async (req, res) => {
 
       // Store compatibility score at match time
       const [userA, userB] = await Promise.all([
-        User.findById(req.user._id).select('matchingProfile'),
-        User.findById(targetId).select('matchingProfile'),
+        User.findById(req.user._id).select(SELF_FIELDS),
+        User.findById(targetId).select(SCORING_FIELDS),
       ]);
-      const { score, sharedInterests, sharedValues } = calcCompatibility(userA, userB);
+      const context = (await matchContexts(userA, [userB])).get(userB.id);
+      const { score, sharedInterests, sharedValues, reasons } = calcCompatibility(userA, userB, context);
       match.compatibilityScore = score;
       match.sharedInterests = sharedInterests;
       match.sharedValues = sharedValues;
+      match.reasons = reasons;
 
       // Create conversation for matched users
       const conversation = await Conversation.create({

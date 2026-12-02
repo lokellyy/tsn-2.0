@@ -3,6 +3,8 @@ import request from 'supertest';
 import { app } from '../src/app.js';
 import Match from '../src/models/Match.js';
 import Conversation from '../src/models/Conversation.js';
+import User from '../src/models/User.js';
+import { locationUpdate } from '../src/services/location.js';
 import { createUser } from './helpers.js';
 
 const done = (lookingFor, extra = {}) => ({
@@ -72,5 +74,67 @@ describe('matches API', () => {
     const a = await createUser(done('all'));
     const res = await request(app).post('/api/matches/swipe').set(a.auth).send({ targetId: a.user.id, action: 'like' });
     expect(res.status).toBe(400);
+  });
+});
+
+describe('matching v2 signals', () => {
+  const NEAR_A = [-73.99, 40.73];
+  const NEAR_B = [-73.995, 40.735]; // ~700 m away
+
+  async function share(u, coords, visibility = 'everyone') {
+    await User.findByIdAndUpdate(u.user._id, {
+      'privacy.location.visibility': visibility,
+      'privacy.location.precision': 'exact',
+      ...locationUpdate(coords, 'exact').$set,
+    });
+  }
+
+  it('never sends private scoring fields to the client', async () => {
+    const me = await createUser(done('all'));
+    const them = await createUser(done('all'));
+    await share(them, NEAR_B);
+    const [c] = (await request(app).get('/api/matches/candidates').set(me.auth)).body.candidates;
+    expect(c._id).toBe(them.user.id);
+    for (const field of ['friends', 'blocked', 'sharedLocation', 'privacy', 'email']) expect(c[field]).toBeUndefined();
+    expect(c.location.coordinates).toBeUndefined();
+    expect(c.breakdown.length).toBeGreaterThan(0);
+  });
+
+  it('counts mutual friends and explains it', async () => {
+    const me = await createUser(done('all'));
+    const them = await createUser(done('all'));
+    const f1 = await createUser();
+    const f2 = await createUser();
+    await User.findByIdAndUpdate(me.user._id, { friends: [f1.user._id, f2.user._id] });
+    await User.findByIdAndUpdate(them.user._id, { friends: [f1.user._id, f2.user._id] });
+    const [c] = (await request(app).get('/api/matches/candidates').set(me.auth)).body.candidates;
+    expect(c.breakdown.find((b) => b.key === 'friends').points).toBe(4);
+    expect(c.reasons).toContain('2 mutual friends');
+  });
+
+  it('uses distance only when their spot is visible to me and I am sharing', async () => {
+    const me = await createUser(done('all'));
+    const them = await createUser(done('all'));
+    const distancePoints = async () =>
+      (await request(app).get('/api/matches/candidates').set(me.auth)).body.candidates[0].breakdown.find((b) => b.key === 'distance').points;
+
+    await share(them, NEAR_B, 'friends'); // not my friend, so hidden from me
+    await share(me, NEAR_A);
+    expect(await distancePoints()).toBe(0);
+
+    await share(them, NEAR_B, 'everyone');
+    expect(await distancePoints()).toBe(5);
+
+    await User.findByIdAndUpdate(me.user._id, { 'privacy.location.visibility': 'off' });
+    expect(await distancePoints()).toBe(0);
+  });
+
+  it('stores the reasons on the match', async () => {
+    const a = await createUser(done('all', { interests: ['Music'] }));
+    const b = await createUser(done('all', { interests: ['Music'] }));
+    await request(app).post('/api/matches/swipe').set(a.auth).send({ targetId: b.user.id, action: 'like' });
+    await request(app).post('/api/matches/swipe').set(b.auth).send({ targetId: a.user.id, action: 'like' });
+    const match = await Match.findOne();
+    expect(match.reasons).toEqual(['Both into Music']);
   });
 });

@@ -22,6 +22,7 @@ const matchSchema = new mongoose.Schema(
     compatibilityScore: { type: Number, min: 0, max: 100 },
     sharedInterests: [String],
     sharedValues: [String],
+    reasons: [String], // plain-language "why you matched" at match time
 
     matchedAt: Date,
 
