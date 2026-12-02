@@ -46,8 +46,9 @@ You need Node 18+ and Docker.
 # 1. Start MongoDB and Redis
 docker-compose up -d mongo redis
 
-# 2. Backend settings
-cp backend/.env.example backend/.env     # then set your own JWT secrets
+# 2. Settings
+cp .env.example .env                     # Docker: MongoDB user and JWT secrets
+cp backend/.env.example backend/.env     # backend when run with npm
 
 # 3. Install everything
 npm install
@@ -70,6 +71,16 @@ Demo users' map locations expire after 4 hours, like real ones. Run `node backen
 To run everything in Docker instead: `docker-compose up -d`.
 
 `demo.html` is a single-file clickable preview of the design that opens without a backend.
+
+### Settings and secrets
+
+`docker-compose.yml` reads the MongoDB user, password and JWT secrets from a root `.env` file. If there is no `.env`, it falls back to simple defaults (`root` / `password`, `dev-only-...` secrets) that are fine on your own machine and nowhere else. If you change the MongoDB user or password, change `MONGO_URI` in `backend/.env` to match.
+
+The API will not start with `NODE_ENV=production` unless `JWT_SECRET` and `JWT_REFRESH_SECRET` are set to long random values. Generate one with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
 
 ### If a port is already taken
 
