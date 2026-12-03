@@ -4,6 +4,12 @@ An all-in-one social app built around one question: **who is going where tonight
 
 TSN 2.0 combines a live social map (where your friends are and which events are happening nearby) with personalized matchmaking, plus the social basics people expect: a feed, stories, reels, messaging, and calls.
 
+| Tonight on the map | Match, with the reasons shown |
+|---|---|
+| ![Map showing tonight's events, how many people are going, and which friends are going](docs/images/map-tonight.jpg) | ![Match cards showing a compatibility score, shared events and shared answers](docs/images/match.jpg) |
+
+*Screenshots from a local run with the seeded demo data (`node backend/seed-safe.js`, log in as `demo`).*
+
 ## Features
 
 - **Social map**: friends and tonight's events on a live map, with "going" counts (Leaflet + browser location)
@@ -29,6 +35,17 @@ TSN 2.0 combines a live social map (where your friends are and which events are 
 
 If neither person has answered the questionnaire, interests and values are scaled up to cover its 40 points. Distance only counts when the other person's location is already visible to you on the map and you are sharing your own. It uses their shared spot (which may be rounded to about 500 m) and is shown only as a rough band. The scoring code lives in `backend/src/services/matching.js`.
 
+## How it fits together
+
+```mermaid
+flowchart LR
+    U[React app<br/>Vite, Redux, Leaflet] -- REST /api --> A[Express API]
+    U <-- Socket.io<br/>chat, calls, live updates --> A
+    A --> M[(MongoDB<br/>users, events, matches)]
+    A --> S[matching.js<br/>explainable score]
+    A --> P[Location privacy<br/>who sees you, rounding, 4h expiry]
+```
+
 ## Tech stack
 
 | Part | Tools |
@@ -37,6 +54,7 @@ If neither person has answered the questionnaire, interests and values are scale
 | Backend | Node.js, Express, Socket.io, Mongoose, JWT auth, Multer + Sharp for uploads |
 | Data | MongoDB, Redis |
 | Dev | Docker Compose |
+| Tests and CI | Vitest, Supertest, mongodb-memory-server, Testing Library, ESLint, GitHub Actions |
 
 ## Run it locally
 
