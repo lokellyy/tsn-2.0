@@ -4,6 +4,10 @@ An all-in-one social app built around one question: **who is going where tonight
 
 TSN 2.0 combines a live social map (where your friends are and which events are happening nearby) with personalized matchmaking, plus the social basics people expect: a feed, stories, reels, messaging, and calls.
 
+[![Watch the TSN 2.0 trailer (48 seconds)](docs/media/tsn-trailer-poster.jpg)](docs/media/tsn-trailer.mp4)
+
+*Click to watch the 48 second trailer.*
+
 | Tonight on the map | Match, with the reasons shown |
 |---|---|
 | ![Map showing tonight's events, how many people are going, and which friends are going](docs/images/map-tonight.jpg) | ![Match cards showing a compatibility score, shared events and shared answers](docs/images/match.jpg) |
